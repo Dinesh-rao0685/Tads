@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ☀️ लाइट मोड के डिफ़ॉल्ट कलर्स */
+:root {
+  --bg-app: #f9fafb;       /* gray-50 */
+  --bg-card: #ffffff;      /* शुद्ध सफ़ेद */
+  --text-main: #030712;    /* gray-950 */
+  --text-muted: #4b5563;   /* gray-600 */
+  --border-color: #e5e7eb; /* gray-200 */
+}
+
+/* 🌙 डार्क मोड एक्टिव होते ही कलर्स अपने आप बदल जाएंगे */
+.dark {
+  --bg-app: #020617;       /* slate-950 (लॉगिन पेज वाला लुक) */
+  --bg-card: rgba(255, 255, 255, 0.03); /* ग्लासमोर्फिज्म कार्ड */
+  --text-main: #f9fafb;    /* gray-50 */
+  --text-muted: #9ca3af;   /* gray-400 */
+  --border-color: rgba(255, 255, 255, 0.1); /* हल्का डार्क बॉर्डर */
+}
+
+/* 🎯 ग्लोबल बेस स्टाइल्स (अब इन एलिमेंट्स पर बार-बार क्लासेस नहीं लिखनी पड़ेंगी) */
+@layer base {
+  body {
+    background-color: var(--bg-app);
+    color: var(--text-main);
+    @apply transition-colors duration-500 font-sans;
+  }
+
+  /* पूरी ऐप के हेडिंग्स और पैराग्राफ्स अपने आप मैनेज होंगे */
+  h1, h2, h3, h4 {
+    color: var(--text-main);
+  }
+  
+  p {
+    color: var(--text-muted);
+  }
+
+  /* पूरी ऐप के इनपुट्स और सिलेक्ट बॉक्स का डार्क मोड एक साथ फिक्स */
+  input, select {
+    background-color: var(--bg-card) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-main) !important;
+    @apply transition-all duration-300 backdrop-blur-xl;
+  }
+}
+
+/* 💎 एक ग्लोबल कार्ड क्लास (ताकि हर कार्ड पर 10 क्लासेस न लिखनी पड़ें) */
+.app-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  @apply rounded-2xl shadow-sm backdrop-blur-xl transition-all duration-300;
+}
