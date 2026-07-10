@@ -13,7 +13,7 @@ const userSchema = new mongoose.Schema({
   vehicleNumber: { type: String, required: true, unique: true, uppercase: true, trim: true },
   drivingLicenseUrl: { type: String, default: "" },
   rcUrl: { type: String, default: "" },
-  isKycVerified: { type: Boolean, default: false },
+  isKycVerified: { type: Boolean, default: true },
   walletBalance: { type: Number, default: 0 }
 }, { timestamps: true });
 
