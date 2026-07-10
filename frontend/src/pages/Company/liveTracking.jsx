@@ -21,7 +21,7 @@ const LiveTracking = () => {
             const res = await axios.get("http://localhost:3000/auth/driver/approved-drivers", {
                 headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
             });
-            console.log(res)
+            console.log("all aproved drivers",res)
             // यहाँ id को string में कन्वर्ट कर लिया है ताकि मैचिंग में दिक्कत न हो
             const formattedData = res.data.map(item => ({
                 id: item.driverId, 
@@ -31,6 +31,7 @@ const LiveTracking = () => {
                 status: 'Idle'
             }));
             setVehicles(formattedData);
+            console.log(vehicles)
         } catch (err) {
             console.error("Failed to load drivers");
         }
@@ -56,7 +57,7 @@ socket.on("driver_location_updated", (data) => {
         // यहाँ दोनों को स्ट्रिंग में बदलकर फिर तुलना करें
         const vId = String(v.id).trim();
         const dId = String(data.driverId).trim();
-
+      console.log("heyy",vId,dId)
         if (vId === dId) {
             console.log("✅ Match Found! Updating location...");
             return { 
@@ -74,10 +75,10 @@ socket.on("driver_location_updated", (data) => {
   }, []);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6 animate-fade-in z-0">
       {/* 🗺️ Real Interactive Map */}
       <div className="w-full h-96 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden shadow-lg">
-        <MapContainer center={[26.9124, 75.7873]} zoom={13} className="w-full h-full">
+        {/* <MapContainer center={[26.9124, 75.7873]} zoom={13} className="w-full h-full">
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           
           {vehicles.map((v) => (
@@ -87,7 +88,10 @@ socket.on("driver_location_updated", (data) => {
               </Marker>
             )
           ))}
-        </MapContainer>
+        </MapContainer> */}
+        <div className=' flex justify-center items-center pt-16'>
+          <p className='text-2xl'>Map not found</p>
+        </div>
       </div>
 
       {/* 📊 Fleet List */}
@@ -101,6 +105,7 @@ socket.on("driver_location_updated", (data) => {
                 <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
                   vehicle.status === 'Moving' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
                 }`}>● {vehicle.status}</span>
+
               </div>
               <div className="text-xs text-gray-500 space-y-1">
                 <p>📍 Status: {vehicle.lat !== 0 ? "Active Location" : "Waiting for GPS..."}</p>

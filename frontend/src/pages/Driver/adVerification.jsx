@@ -264,4 +264,4 @@ useEffect(() => {
   );
 };
 
-export default AdVerification;
+export default AdVerification; 
