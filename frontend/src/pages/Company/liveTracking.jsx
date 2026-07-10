@@ -18,7 +18,7 @@ const LiveTracking = () => {
     // 1. Load Approved Drivers
     const loadDrivers = async () => {
         try {
-            const res = await axios.get("http://localhost:3000/auth/driver/approved-drivers", {
+            const res = await axios.get("https://transitads.onrender.com/auth/driver/approved-drivers", {
                 headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
             });
             console.log("all aproved drivers",res)
