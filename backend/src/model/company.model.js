@@ -12,7 +12,7 @@ const companySchema = new mongoose.Schema({
   // 🏢 Company Specific Details
   gstin: { type: String, unique: true, sparse: true, uppercase: true, trim: true },
   businessType: { type: String, required: true }, 
-  isKycVerified: { type: Boolean, default: false }
+  isKycVerified: { type: Boolean, default: true }
 }, { timestamps: true });
 
 // Password Hashing Hook
