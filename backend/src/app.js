@@ -1,0 +1,31 @@
+import express from "express"
+import morgan from "morgan"
+import userRouter from "./routes/user.routes.js"
+import companyRouter from "./routes/company.routes.js"
+import campaignRouter from "./routes/campaign.routes.js"
+import assignmentRouter from "./routes/assignment.routes.js"
+import uploadRouter from "./routes/fileUpload.routes.js"
+import cookieParser from "cookie-parser"
+import cors from "cors"
+const app = express()
+app.use(cors({
+  origin: "http://localhost:5173",
+  credentials: true
+}))
+app.use(express.json())
+app.use(morgan("dev"))
+app.use(cookieParser())
+
+app.use((req, res, next) => {
+  console.log("REQ:", req.method, req.url)
+  next()
+})
+
+//configure routes
+app.use("/auth/driver/",userRouter)
+app.use("/auth/company/",companyRouter)
+app.use("/auth/campaign/",campaignRouter)
+app.use("/auth/assignment/",assignmentRouter)
+app.use("/auth/fileUpload/",uploadRouter)
+
+export default app 
