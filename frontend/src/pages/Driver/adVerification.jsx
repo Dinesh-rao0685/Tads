@@ -24,7 +24,7 @@ useEffect(() => {
 
   if (!user?._id) return; // जब तक यूजर आईडी न मिले, सॉकेट कनेक्ट न करें
 
-  const socket = io("http://localhost:3000");
+  const socket = io("https://transitads.onrender.com");
 
   // 🔑 कनेक्ट होते ही बैकएंड को अपनी आईडी भेजकर रूम जॉइन करें
   socket.emit('join_driver_room', user._id);
