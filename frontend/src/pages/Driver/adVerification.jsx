@@ -1,53 +1,102 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import API from '../../api/axios'; // आपका Axios कॉन्फ़िगरेशन पाथ
-import { io } from 'socket.io-client'; // 👈 सॉケット क्लाइंट इम्पोर्ट करें
+import { io } from 'socket.io-client'; // सॉकेट क्लाइंट इम्पोर्ट करें
 import { useContext } from 'react';     
-import { AppContext } from '../../context/appContext'; // 👈 अपना कॉन्टेक्स्ट पाथ चेक कर लें जहाँ user._id मिलता हो
+import { AppContext } from '../../context/appContext'; // अपना कॉन्टेक्स्ट पाथ
+
+// 🔌 बैकएंड प्रोडक्शन URL
+// const SOCKET_BACKEND_URL = "http://localhost:3000";
+const SOCKET_BACKEND_URL = "https://transitads.onrender.com";
 
 const AdVerification = () => {
   const [loading, setLoading] = useState(false);
-  const [statusLoading, setStatusLoading] = useState(false); // 🔄 शुरुआती बैकएंड चेक के लिए
+  const [statusLoading, setStatusLoading] = useState(true); // डिफ़ॉल्ट रूप से true ताकि पहले फ़ेच हो सके
   const [odometerValue, setOdometerValue] = useState('');
   const [verificationStatus, setVerificationStatus] = useState('not_submitted'); 
-  const [rejectionReason, setRejectionReason] = useState(''); // 👈 रिजेक्शन मैसेज स्टोर करने के लिए
+  const [rejectionReason, setRejectionReason] = useState(''); 
+  const [approvedAt, setApprovedAt] = useState(null); // 📆 अप्रूवल की तारीख स्टोर करने के लिए
 
   const [vehicleImage, setVehicleImage] = useState(null);
   const [odometerImage, setOdometerImage] = useState(null);
-  const { user,role } = useContext(AppContext);
+  const { user, role } = useContext(AppContext);
 
-  // 🔄 1. पेज लोड होते ही डेटाबेस से लाइव स्टेटस और रिजेक्शन कारण उठाना
-// 📡 AdVerification.jsx के अंदर का सॉकेट इफेक्ट
-
-useEffect(() => {
-  // पुराना fetchLiveStatus() कोड यहाँ वैसे ही रहेगा...
-
-  if (!user?._id) return; // जब तक यूजर आईडी न मिले, सॉकेट कनेक्ट न करें
-
-  const socket = io("https://transitads.onrender.com");
-
-  // 🔑 कनेक्ट होते ही बैकएंड को अपनी आईडी भेजकर रूम जॉइन करें
-  socket.emit('join_driver_room', user._id);
-
-  // अब यह लिसनर सिर्फ़ इसी ड्राइवर के लिए ट्रिगर होगा! 🎉
-  socket.on('proof_status_updated', (data) => {
-    setVerificationStatus(data.status);
-    
-    if (data.status === 'rejected') {
-      setRejectionReason(data.rejectionReason);
-      toast.error('🚫 Your proof was rejected! Please check the reason and re-upload.');
-    } else if (data.status === 'approved') {
-      toast.success('🎉 Congratulations! Your wrap proof has been approved.');
-      setRejectionReason('');
+  // 🔄 1. शुरुआती डेटाबेस चेक (स्टेटस, रिजेक्शन मैसेज और अप्रूवल डेट लोड करना)
+  const fetchLiveStatus = async () => {
+    if (!user?._id) return;
+    try {
+      setStatusLoading(true);
+      const response = await API.get(`/auth/fileUpload/current-status`);
+      if (response.data.success) {
+        setVerificationStatus(response.data.status || 'not_submitted');
+        setRejectionReason(response.data.rejectionReason || '');
+        setApprovedAt(response.data.approvedAt || null); // डेटाबेस से अप्रूवल का समय लें
+      }
+    } catch (error) {
+      console.error("Error fetching initial status:", error);
+    } finally {
+      setStatusLoading(false);
     }
-  });
-
-  return () => {
-    socket.disconnect();
   };
-}, [user?._id]); // 👈 यह आईडी बदलना मॉनिटर करेगा👈 डिपेंडेंसी एरे में user._id डालना न भूलें
 
-  // 🚀 2. इमेज अपलोड और लाइव लोकेशन (Geo-tagging) सबमिशन लॉजिक
+  useEffect(() => {
+    if (user?._id) {
+      fetchLiveStatus();
+    }
+  }, [user?._id]);
+
+  // 📡 2. रेंडर प्रोडक्शन-रेडी सॉकेट कनेक्शन इफेक्ट
+  useEffect(() => {
+    if (!user?._id) return; 
+
+    // cross-domain cookies के लिए withCredentials बहुत ज़रूरी है
+    const socket = io(SOCKET_BACKEND_URL, {
+      withCredentials: true,
+      transports: ["websocket", "polling"]
+    });
+
+    socket.on('connect', () => {
+      console.log('📡 Driver connected to WebSockets for Verification updates!');
+      // कनेक्ट होते ही अपने रूम में शामिल हों
+      socket.emit('join_driver_room', user._id);
+    });
+
+    // 🔒 कंपनी पैनल से लाइव अप्रूवल/रिजेक्शन अपडेट सुनना
+    socket.on('proof_status_updated', (data) => {
+      setVerificationStatus(data.status);
+      
+      if (data.status === 'rejected') {
+        setRejectionReason(data.rejectionReason || 'The submitted images did not meet our guidelines.');
+        toast.error('🚫 Your proof was rejected! Please check the reason and re-upload.');
+      } else if (data.status === 'approved') {
+        setApprovedAt(new Date().toISOString()); // लाइव अप्रूवल समय सेट करें
+        setRejectionReason('');
+        toast.success('🎉 Congratulations! Your wrap proof has been approved.');
+      }
+    });
+
+    socket.on('connect_error', (err) => {
+      console.error("Verification Socket Error:", err.message);
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [user?._id]); 
+
+  // ⏳ 3. 7-दिवसीय लॉकआउट कैलकुलेशन लॉजिक
+  const isWithinSevenDays = () => {
+    if (!approvedAt || verificationStatus !== 'approved') return false;
+    
+    const now = new Date();
+    const approvalDate = new Date(approvedAt);
+    const differenceInTime = now.getTime() - approvalDate.getTime();
+    const differenceInDays = differenceInTime / (1000 * 3600 * 24);
+    
+    return differenceInDays < 7; // अगर 7 दिन से कम हुए हैं, तो true रिटर्न करेगा
+  };
+
+  // 🚀 4. इमेज अपलोड और लाइव लोकेशन सबमिशन लॉजिक
   const handleUploadProof = async (e) => {
     e.preventDefault();
 
@@ -62,7 +111,6 @@ useEffect(() => {
 
     setLoading(true);
 
-    // ब्राउज़र की लाइव लोकेशन API चेक करना
     if (!navigator.geolocation) {
       toast.error("Geolocation is not supported by your browser");
       setLoading(false);
@@ -87,15 +135,15 @@ useEffect(() => {
 
           if (response.data.success) {
             toast.success('Inspection logs submitted with live location! 🎉');
-            setVerificationStatus('pending'); // यूआई को तुरंत पेंडिंग स्टेट में बदलें
-            setVehicleImage(null); // फ़ाइल इनपुट्स साफ़ करें
+            setVerificationStatus('pending'); 
+            setVehicleImage(null); 
             setOdometerImage(null);
           }
         } catch (error) {
           console.error("Upload Proof Error:", error);
           toast.error(error.response?.data?.message || "Failed to submit proof.");
         } finally {
-          setLoading(false);
+          loading && setLoading(false);
         }
       },
       (error) => {
@@ -106,7 +154,6 @@ useEffect(() => {
     );
   };
 
-  // ⏳ शुरुआती लोड इंडिकेटर
   if (statusLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-24 space-y-2">
@@ -116,8 +163,11 @@ useEffect(() => {
     );
   }
 
-  // फॉर्म एलिमेंट्स को कब लॉक (disable) रखना है उसका कंडीशनल चेक
-  const isFormDisabled = loading || verificationStatus === 'pending' || verificationStatus === 'approved';
+  // 🔒 फॉर्म लॉक रखने के नियम:
+  // 1. यदि प्रक्रिया लोडिंग में है।
+  // 2. यदि स्टेटस 'pending' है।
+  // 3. यदि स्टेटस 'approved' है और अभी तक 7 दिन पूरे नहीं हुए हैं।
+  const isFormDisabled = loading || verificationStatus === 'pending' || isWithinSevenDays();
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto animate-fade-in">
@@ -137,11 +187,12 @@ useEffect(() => {
           {verificationStatus === 'not_submitted' && '⚠️ Submission Due'}
           {verificationStatus === 'pending' && '⏳ Review Pending'}
           {verificationStatus === 'rejected' && '❌ Proof Rejected'}
-          {verificationStatus === 'approved' && '✅ Verified & Safe'}
+          {verificationStatus === 'approved' && isWithinSevenDays() && '✅ Verified & Safe'}
+          {verificationStatus === 'approved' && !isWithinSevenDays() && '⚠️ Next Update Due'}
         </span>
       </div>
 
-      {/* 🚨 एडमिन रिजेक्शन अलर्ट बॉक्स (सिर्फ तभी दिखेगा जब स्टेटस 'rejected' हो) */}
+      {/* 🚨 एडमिन रिजेक्शन अलर्ट बॉक्स */}
       {verificationStatus === 'rejected' && (
         <div className="bg-red-500/5 border border-red-500/10 rounded-2xl p-4 text-xs text-red-600 dark:text-red-400 space-y-1.5 animate-fade-in">
           <p className="font-bold uppercase tracking-wider flex items-center gap-1.5">
@@ -242,8 +293,8 @@ useEffect(() => {
               </>
             ) : verificationStatus === 'pending' ? (
               '⏳ Verification Under Review'
-            ) : verificationStatus === 'approved' ? (
-              '✅ Wrap Verified for this Period'
+            ) : verificationStatus === 'approved' && isWithinSevenDays() ? (
+              '✅ Wrap Verified (Unlocks in 7 Days)'
             ) : verificationStatus === 'rejected' ? (
               '🔄 Re-submit Corrected Proofs'
             ) : (
@@ -257,11 +308,11 @@ useEffect(() => {
       <div className="bg-amber-500/5 border border-amber-500/10 rounded-2xl p-4 text-xs text-amber-600/90 dark:text-amber-400/80 space-y-1.5">
         <p className="font-bold uppercase tracking-wider">⚠️ Important Guidelines:</p>
         <p>• Avoid uploading blurry or dark photos; verification failures can delay payouts.</p>
-        <p>• Tampering with odometer readings or uploading older photos will result in immediate profile suspension.</p>
+        <p>• Tampering with odometer readings will result in immediate profile suspension.</p>
       </div>
 
     </div>
   );
 };
 
-export default AdVerification; 
+export default AdVerification;
