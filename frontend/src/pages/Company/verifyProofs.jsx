@@ -4,7 +4,7 @@ import API from '../../api/axios';
 import { io } from 'socket.io-client'; // 👈 सॉकेट क्लाइंट इम्पोर्ट करें
 
 // 🔌 अपने बैकएंड का URL यहाँ डालें
-const SOCKET_BACKEND_URL = "http://localhost:3000"; 
+const SOCKET_BACKEND_URL = "https://transitads.onrender.com"; 
 
 const CompanyReviewPanel = () => {
   const [proofs, setProofs] = useState([]);
