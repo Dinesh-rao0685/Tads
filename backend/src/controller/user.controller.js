@@ -30,7 +30,15 @@ export const registerUser = async (req, res) => {
       console.log(token)
      if(!token) return res.status(400).json({message:"Token not generated"})
 
-      res.cookie("token",token)
+// On your backend (Login / Registration route)
+res.cookie("token", token, {
+  httpOnly: true,
+  secure: true,      // Must be true on Render (HTTPS)
+  sameSite: "none",  // Must be "none" for cross-origin tracking
+  maxAge: 24 * 60 * 60 * 1000 
+});
+
+    
     res.status(201).json({
       _id: user._id,
       name: user.name,
