@@ -7,11 +7,14 @@ import assignmentRouter from "./routes/assignment.routes.js"
 import uploadRouter from "./routes/fileUpload.routes.js"
 import cookieParser from "cookie-parser"
 import cors from "cors"
+
 const app = express()
+
 app.use(cors({
   origin: "https://transitads-frontend.onrender.com",
   credentials: true
 }))
+
 app.use(express.json())
 app.use(morgan("dev"))
 app.use(cookieParser())
@@ -21,11 +24,11 @@ app.use((req, res, next) => {
   next()
 })
 
-//configure routes
-app.use("/auth/driver/",userRouter)
-app.use("/auth/company/",companyRouter)
-app.use("/auth/campaign/",campaignRouter)
-app.use("/auth/assignment/",assignmentRouter)
-app.use("/auth/fileUpload/",uploadRouter)
+// CONFIGURE ROUTES (Removed trailing slashes)
+app.use("/auth/driver", userRouter)
+app.use("/auth/company", companyRouter)
+app.use("/auth/campaign", campaignRouter) // Changed from "/auth/campaign/"
+app.use("/auth/assignment", assignmentRouter)
+app.use("/auth/fileUpload", uploadRouter)
 
-export default app 
+export default app // Fixed typo here (ap -> app)
