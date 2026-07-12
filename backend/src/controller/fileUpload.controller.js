@@ -102,27 +102,30 @@ export const getCurrentStatus = async (req, res) => {
 
     const latestProof = assignment.proofs[assignment.proofs.length - 1];
     
-    // ⏱️ टाइम लॉजिक: 30 दिन का समय (महीने का चक्र)
-    const thirtyDaysInMs = 7 * 24 * 60 * 60 * 1000; 
+    // ⏱️ टाइम लॉजिक: 7 दिन का लॉकआउट समय
+    const lockoutTimeMs = 7 * 24 * 60 * 60 * 1000; 
     const timePassed = Date.now() - new Date(latestProof.reviewedAt).getTime();
 
-    // 🎯 अगर प्रूफ अप्रूव्ड है लेकिन 30 दिन से ज्यादा हो गए हैं, तो स्टेटस को दोबारा 'not_submitted' भेजें
-    if (latestProof.status === 'approved' && timePassed >= thirtyDaysInMs) {
+    // 🎯 अगर प्रूफ अप्रूव्ड है लेकिन 7 दिन से ज्यादा हो गए हैं, तो स्टेटस को दोबारा 'not_submitted' भेजें
+    if (latestProof.status === 'approved' && timePassed >= lockoutTimeMs) {
       return res.status(200).json({ 
         success: true, 
-        verificationStatus: 'not_submitted' // इससे ड्राइवर का बटन अगले महीने फिर खुल जाएगा!
+        verificationStatus: 'not_submitted' 
       });
     }
 
-    // वरना जो करंट स्टेटस (pending/approved/rejected) है वही भेजो
+    // वरना जो करंट स्टेटस है वही भेजो (साथ में reviewedAt तारीख भी भेज रहे हैं)
     return res.status(200).json({
       success: true,
       verificationStatus: latestProof.status, 
       lastOdometerValue: latestProof.odometerValue,
-      rejectionReason: latestProof.status === 'rejected' ? latestProof.rejectionReason : null 
+      rejectionReason: latestProof.status === 'rejected' ? latestProof.rejectionReason : null,
+      reviewedAt: latestProof.reviewedAt // 👈 FIX: फ्रंटएंड टाइमर के लिए इसे भेजना ज़रूरी है
     });
 
   } catch (error) {
     return res.status(500).json({ success: false, message: "Error fetching status" });
+  }
+};status(500).json({ success: false, message: "Error fetching status" });
   }
 };
