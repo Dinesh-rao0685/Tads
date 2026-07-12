@@ -33,5 +33,4 @@ assignmentSchema.index({ campaignId: 1, driverId: 1 }, { unique: true });
 
 const Assignment = mongoose.model('Assignment', assignmentSchema);
 export default Assignment;
-const Assignment = mongoose.model('Assignment', assignmentSchema);
-export default Assignment
+
