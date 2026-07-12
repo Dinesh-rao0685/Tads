@@ -126,6 +126,4 @@ export const getCurrentStatus = async (req, res) => {
   } catch (error) {
     return res.status(500).json({ success: false, message: "Error fetching status" });
   }
-};status(500).json({ success: false, message: "Error fetching status" });
-  }
 };
