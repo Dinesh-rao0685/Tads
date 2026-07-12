@@ -122,7 +122,7 @@ const DriverDashboard = () => {
               {user?.fullname?.firstname?.charAt(0) || 'D'}
             </div>
             <div className="truncate">
-              <p className="text-xs font-bold truncate">{user?.fullname?.firstname || 'Driver Partner'}</p>
+              <p className="text-xs font-bold truncate">{user?.name || 'Driver Partner'}</p>
               <p className="text-[10px] text-gray-400 truncate">🛺 {user?.vehicleType || 'Commercial Vehicle'}</p>
             </div>
           </div>
