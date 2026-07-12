@@ -1,36 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import toast from 'react-hot-toast';
-import API from '../../api/axios'; // आपका Axios कॉन्फ़िगरेशन पाथ
-import { io } from 'socket.io-client'; // सॉकेट क्लाइंट इम्पोर्ट करें
-import { useContext } from 'react';     
-import { AppContext } from '../../context/appContext'; // अपना कॉन्टेक्स्ट पाथ
+import API from '../../api/axios'; 
+import { io } from 'socket.io-client'; 
+import { AppContext } from '../../context/appContext'; 
 
-// 🔌 बैकएंड प्रोडक्शन URL
-// const SOCKET_BACKEND_URL = "http://localhost:3000";
 const SOCKET_BACKEND_URL = "https://transitads.onrender.com";
 
 const AdVerification = () => {
   const [loading, setLoading] = useState(false);
-  const [statusLoading, setStatusLoading] = useState(true); // डिफ़ॉल्ट रूप से true ताकि पहले फ़ेच हो सके
+  const [statusLoading, setStatusLoading] = useState(true); 
   const [odometerValue, setOdometerValue] = useState('');
   const [verificationStatus, setVerificationStatus] = useState('not_submitted'); 
   const [rejectionReason, setRejectionReason] = useState(''); 
-  const [approvedAt, setApprovedAt] = useState(null); // 📆 अप्रूवल की तारीख स्टोर करने के लिए
+  const [reviewedAt, setReviewedAt] = useState(null); // 📆 अप्रूवल/रिव्यू का समय स्टोर करने के लिए
+  const [timeLeftStr, setTimeLeftStr] = useState(''); // ⏱️ लाइव टाइमर स्ट्रिंग
 
   const [vehicleImage, setVehicleImage] = useState(null);
   const [odometerImage, setOdometerImage] = useState(null);
-  const { user, role } = useContext(AppContext);
+  const { user } = useContext(AppContext);
 
-  // 🔄 1. शुरुआती डेटाबेस चेक (स्टेटस, रिजेक्शन मैसेज और अप्रूवल डेट लोड करना)
+  // 🔄 1. बैकएंड से लाइव स्टेटस लोड करना
   const fetchLiveStatus = async () => {
     if (!user?._id) return;
     try {
       setStatusLoading(true);
       const response = await API.get(`/auth/fileUpload/current-status`);
       if (response.data.success) {
-        setVerificationStatus(response.data.status || 'not_submitted');
+        setVerificationStatus(response.data.verificationStatus || 'not_submitted');
         setRejectionReason(response.data.rejectionReason || '');
-        setApprovedAt(response.data.approvedAt || null); // डेटाबेस से अप्रूवल का समय लें
+        setReviewedAt(response.data.reviewedAt || null); // बैकएंड से आई तारीख सेट करें
       }
     } catch (error) {
       console.error("Error fetching initial status:", error);
@@ -45,32 +43,31 @@ const AdVerification = () => {
     }
   }, [user?._id]);
 
-  // 📡 2. रेंडर प्रोडक्शन-रेडी सॉकेट कनेक्शन इफेक्ट
+  // 📡 2. सॉकेट कनेक्शन लाइव अपडेट्स के लिए
   useEffect(() => {
     if (!user?._id) return; 
 
-    // cross-domain cookies के लिए withCredentials बहुत ज़रूरी है
     const socket = io(SOCKET_BACKEND_URL, {
       withCredentials: true,
       transports: ["websocket", "polling"]
     });
 
     socket.on('connect', () => {
-      console.log('📡 Driver connected to WebSockets for Verification updates!');
-      // कनेक्ट होते ही अपने रूम में शामिल हों
+      console.log('📡 Connected for Verification updates!');
       socket.emit('join_driver_room', user._id);
     });
 
-    // 🔒 कंपनी पैनल से लाइव अप्रूवल/रिजेक्शन अपडेट सुनना
     socket.on('proof_status_updated', (data) => {
-      setVerificationStatus(data.status);
+      const updatedStatus = data.verificationStatus || data.status;
+      setVerificationStatus(updatedStatus);
       
-      if (data.status === 'rejected') {
+      if (updatedStatus === 'rejected') {
         setRejectionReason(data.rejectionReason || 'The submitted images did not meet our guidelines.');
-        toast.error('🚫 Your proof was rejected! Please check the reason and re-upload.');
-      } else if (data.status === 'approved') {
-        setApprovedAt(new Date().toISOString()); // लाइव अप्रूवल समय सेट करें
+        setReviewedAt(null);
+        toast.error('🚫 Your proof was rejected! Please check the reason.');
+      } else if (updatedStatus === 'approved') {
         setRejectionReason('');
+        setReviewedAt(data.reviewedAt || new Date().toISOString());
         toast.success('🎉 Congratulations! Your wrap proof has been approved.');
       }
     });
@@ -84,19 +81,41 @@ const AdVerification = () => {
     };
   }, [user?._id]); 
 
-  // ⏳ 3. 7-दिवसीय लॉकआउट कैलकुलेशन लॉजिक
-  const isWithinSevenDays = () => {
-    if (!approvedAt || verificationStatus !== 'approved') return false;
-    
-    const now = new Date();
-    const approvalDate = new Date(approvedAt);
-    const differenceInTime = now.getTime() - approvalDate.getTime();
-    const differenceInDays = differenceInTime / (1000 * 3600 * 24);
-    
-    return differenceInDays < 7; // अगर 7 दिन से कम हुए हैं, तो true रिटर्न करेगा
-  };
+  // ⏱️ 3. लाइव काउंटडाउन टाइमर इफेक्ट (7 दिन के लिए)
+  useEffect(() => {
+    if (verificationStatus !== 'approved' || !reviewedAt) {
+      setTimeLeftStr('');
+      return;
+    }
 
-  // 🚀 4. इमेज अपलोड और लाइव लोकेशन सबमिशन लॉजिक
+    const calculateTimeLeft = () => {
+      const totalLockoutTime = 7 * 24 * 60 * 60 * 1000; // 7 दिन मिलीसेकंड में
+      const reviewTime = new Date(reviewedAt).getTime();
+      const expiryTime = reviewTime + totalLockoutTime;
+      const difference = expiryTime - Date.now();
+
+      if (difference <= 0) {
+        setTimeLeftStr("Unlocking now...");
+        // 7 दिन पूरे होने पर फॉर्म खुद ही खुल जाए इसके लिए दोबारा स्टेटस सिंक करें
+        fetchLiveStatus();
+        return;
+      }
+
+      const days = Math.floor(difference / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((difference / (1000 * 60 * 60)) % 24);
+      const minutes = Math.floor((difference / 1000 / 60) % 60);
+      const seconds = Math.floor((difference / 1000) % 60);
+
+      setTimeLeftStr(`⏳ Next Submission: ${days}d ${hours}h ${minutes}m ${seconds}s left`);
+    };
+
+    calculateTimeLeft(); // तुरंत रन करें
+    const timer = setInterval(calculateTimeLeft, 1000); // हर 1 सेकंड में अपडेट करें
+
+    return () => clearInterval(timer);
+  }, [verificationStatus, reviewedAt]);
+
+  // 🚀 4. इमेज और लोकेशन सबमिशन लॉजिक
   const handleUploadProof = async (e) => {
     e.preventDefault();
 
@@ -134,25 +153,32 @@ const AdVerification = () => {
           });
 
           if (response.data.success) {
-            toast.success('Inspection logs submitted with live location! 🎉');
+            toast.success('Inspection logs submitted successfully! 🎉');
             setVerificationStatus('pending'); 
             setVehicleImage(null); 
             setOdometerImage(null);
+            setOdometerValue('');
           }
         } catch (error) {
-          console.error("Upload Proof Error:", error);
+          console.error("Upload Error:", error);
           toast.error(error.response?.data?.message || "Failed to submit proof.");
         } finally {
-          loading && setLoading(false);
+          setLoading(false);
         }
       },
       (error) => {
         setLoading(false);
-        console.error("Location Fetch Error:", error);
+        console.error("Location Error:", error);
         toast.error("Please enable Location services to upload proof!");
       }
     );
   };
+
+  const isFormDisabled = 
+    statusLoading || 
+    loading || 
+    verificationStatus === 'pending' || 
+    verificationStatus === 'approved';
 
   if (statusLoading) {
     return (
@@ -163,15 +189,16 @@ const AdVerification = () => {
     );
   }
 
-  // 🔒 फॉर्म लॉक रखने के नियम:
-  // 1. यदि प्रक्रिया लोडिंग में है।
-  // 2. यदि स्टेटस 'pending' है।
-  // 3. यदि स्टेटस 'approved' है और अभी तक 7 दिन पूरे नहीं हुए हैं।
-  const isFormDisabled = loading || verificationStatus === 'pending' || isWithinSevenDays();
-
   return (
-    <div className="space-y-6 max-w-3xl mx-auto animate-fade-in">
+    <div className="space-y-6 max-w-3xl mx-auto animate-fade-in relative">
       
+      {/* ⏱️ कोने में दिखने वाला लाइव टाइमर (केवल Approved होने पर दिखेगा) */}
+      {verificationStatus === 'approved' && timeLeftStr && (
+        <div className="absolute -top-6 right-2 text-[11px] font-mono font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 px-2.5 py-0.5 rounded-full shadow-sm animate-pulse">
+          {timeLeftStr}
+        </div>
+      )}
+
       {/* ℹ️ स्टेटस कार्ड */}
       <div className="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 p-5 rounded-2xl shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
@@ -187,8 +214,7 @@ const AdVerification = () => {
           {verificationStatus === 'not_submitted' && '⚠️ Submission Due'}
           {verificationStatus === 'pending' && '⏳ Review Pending'}
           {verificationStatus === 'rejected' && '❌ Proof Rejected'}
-          {verificationStatus === 'approved' && isWithinSevenDays() && '✅ Verified & Safe'}
-          {verificationStatus === 'approved' && !isWithinSevenDays() && '⚠️ Next Update Due'}
+          {verificationStatus === 'approved' && '✅ Verified & Safe'}
         </span>
       </div>
 
@@ -212,10 +238,7 @@ const AdVerification = () => {
         </div>
 
         <form onSubmit={handleUploadProof} className="space-y-5">
-          
-          {/* ग्रिड: फोटो अपलोड बॉक्स */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
             {/* साइड रैप फोटो */}
             <div className={`border-2 border-dashed rounded-xl p-4 flex flex-col items-center justify-center text-center bg-gray-50 dark:bg-gray-900/50 transition-all group relative ${
               isFormDisabled ? 'border-gray-200 dark:border-gray-800 opacity-60 cursor-not-allowed' : 'border-gray-200 dark:border-gray-800 hover:border-blue-500/50 cursor-pointer'
@@ -225,9 +248,6 @@ const AdVerification = () => {
               </span>
               <p className="text-xs font-bold mt-2 text-gray-700 dark:text-gray-300 max-w-[180px] truncate">
                 {vehicleImage ? vehicleImage.name : 'Vehicle Side Photo'}
-              </p>
-              <p className="text-[10px] text-gray-400 mt-0.5">
-                {vehicleImage ? 'Click to replace photo' : 'Showing full brand advertisement'}
               </p>
               <input 
                 type="file" 
@@ -248,9 +268,6 @@ const AdVerification = () => {
               <p className="text-xs font-bold mt-2 text-gray-700 dark:text-gray-300 max-w-[180px] truncate">
                 {odometerImage ? odometerImage.name : 'Odometer Meter Photo'}
               </p>
-              <p className="text-[10px] text-gray-400 mt-0.5">
-                {odometerImage ? 'Click to replace photo' : 'Showing clear KM reading'}
-              </p>
               <input 
                 type="file" 
                 accept="image/*" 
@@ -259,7 +276,6 @@ const AdVerification = () => {
                 className={`absolute inset-0 opacity-0 ${isFormDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`} 
               />
             </div>
-
           </div>
 
           {/* ओडोमीटर रीडिंग इनपुट */}
@@ -293,8 +309,8 @@ const AdVerification = () => {
               </>
             ) : verificationStatus === 'pending' ? (
               '⏳ Verification Under Review'
-            ) : verificationStatus === 'approved' && isWithinSevenDays() ? (
-              '✅ Wrap Verified (Unlocks in 7 Days)'
+            ) : verificationStatus === 'approved' ? (
+              '✅ Wrap Verified (Locked)'
             ) : verificationStatus === 'rejected' ? (
               '🔄 Re-submit Corrected Proofs'
             ) : (
@@ -315,4 +331,5 @@ const AdVerification = () => {
   );
 };
 
+export default AdVerification;
 export default AdVerification;
