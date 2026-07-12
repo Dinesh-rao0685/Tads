@@ -63,30 +63,52 @@ await Campaign.findByIdAndUpdate(campaignId, {
 // @route   GET /api/assignments/my-jobs
 export const getDriverJobs = async (req, res) => {
   try {
-const jobs = await Assignment.find({ driverId: req.user._id })
-  .populate({
-    path: 'campaignId', // 1. पहले Assignment में से campaignId को पॉप्युलेट करो
-    select: 'title description posterUrl budget targetArea companyId', // ⚠️ ध्यान दें: यहाँ companyId लिखना ज़रूरी है ताकि मोंगूस उसे देख सके
-    populate: {
-      path: 'companyId', // 2. अब इस campaignId के अंदर जाकर companyId को पॉप्युलेट करो
-      select: 'companyName' // 3. और उसमें से सिर्फ companyName निकालो
-    }
-  }); //populaye campaign ke under se campaidn ki details la rha hai
+    // req.user._id या req.auth.id जो भी आपका ऑथेंटिकेशन मिडलवेयर सेट करता हो
+    const driverId = req.user?._id || req.auth?.id; 
 
-  const formattedData = jobs.map((job) => ({
-  companyName: job.campaignId?.companyId?.companyName || 'N/A', // नेस्टेड कंपनी नेम
-  status: job.status,                                           // स्टेटस (approved, pending आदि)
-  date: job.createdAt,                                          // तारीख (createdAt से)
-  amount: job.campaignId?.budget || 0                           // कैंपेन का बजट/अमाउंट
-}));
+    const jobs = await Assignment.find({ driverId })
+      .populate({
+        path: 'campaignId', 
+        select: 'title description posterUrl budget targetArea companyId', 
+        populate: {
+          path: 'companyId', 
+          select: 'companyName' 
+        }
+      });
+
+    // 🎯 फ्रंटएंड ओवरव्यू के लिए डेटा को सही और विस्तृत तरीके से मैप करें
+    const formattedData = jobs.map((job) => ({
+      _id: job._id,
+      status: job.status,                                           // 'applied', 'approved', 'running', etc.
+      totalMilestonesPaid: job.totalMilestonesPaid || 0,            // पेआउट ट्रैक करने के लिए
+      lastVerifiedAt: job.lastVerifiedAt,
+      proofs: job.proofs || [],                                     // 👈 बेहद ज़रूरी: ओडोमीटर और किलोमीटर कैलकुलेशन के लिए
+      date: job.createdAt,
       
-    return res.status(200).json({formattedData,success:true});
+      // कैंपेन और कंपनी की डिटेल्स को सुरक्षित रूप से भेजें
+      campaignDetails: {
+        id: job.campaignId?._id || null,
+        title: job.campaignId?.title || 'Unknown Campaign',          // 👈 बैनर पर नाम दिखाने के लिए
+        description: job.campaignId?.description || '',
+        budget: job.campaignId?.budget || 0,
+        companyName: job.campaignId?.companyId?.companyName || 'N/A'
+      }
+    }));
+      
+    return res.status(200).json({
+      success: true,
+      formattedData // फ्रंटएंड इसी एरे को 'driverJobs' स्टेट में स्टोर करेगा
+    });
+
   } catch (error) {
-    return res.status(500).json({ message: "Server error fetching driver jobs.", error: error.message });
+    console.error("Error in getDriverJobs:", error);
+    return res.status(500).json({ 
+      success: false, 
+      message: "Server error fetching driver jobs.", 
+      error: error.message 
+    });
   }
 };
-
-
 
 
 // =========================================================================
