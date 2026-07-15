@@ -18,67 +18,68 @@ const LiveTracking = () => {
     // 1. Load Approved Drivers
     const loadDrivers = async () => {
         try {
-            const res = await axios.get("https://transitads.onrender.com/auth/driver/approved-drivers", {
+            const res = await axios.get("http://localhost:3000/auth/driver/approved-drivers", {
                 headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
             });
-            console.log("all aproved drivers",res)
-            // यहाँ id को string में कन्वर्ट कर लिया है ताकि मैचिंग में दिक्कत न हो
+            console.log("all approved drivers", res);
+            
             const formattedData = res.data.map(item => ({
-                id: item.driverId, 
-                driver: item.driverId.name || "Driver",
+                id: item.driverId?._id || item.driverId, 
+                driver: item.driverId?.name || "Driver",
                 lat: 0,
                 lng: 0,
                 status: 'Idle'
             }));
             setVehicles(formattedData);
-            console.log(vehicles)
         } catch (err) {
-            console.error("Failed to load drivers");
+            console.error("Failed to load drivers", err);
         }
     };
     
     loadDrivers();
 
-   const socket = io("https://transitads-frontend.onrender.com", {
-    auth: { token: localStorage.getItem("token") }
-});
+    const socket = io("http://localhost:3000", {
+        auth: { token: localStorage.getItem("token") }
+    });
 
-socket.on("connect", () => {
-    console.log("✅ Socket Connected! ID:", socket.id);
-});
+    socket.on("connect", () => {
+        console.log("✅ Socket Connected! ID:", socket.id);
+    });
 
-socket.on("connect_error", (err) => {
-    console.log("❌ Socket Connection Error:", err.message);
-});
-socket.on("driver_location_updated", (data) => {
-    console.log("Raw Socket Data:", data); // यह कंसोल में देखें
+    socket.on("connect_error", (err) => {
+        console.log("❌ Socket Connection Error:", err.message);
+    });
 
-    setVehicles(prev => prev.map(v => {
-        // यहाँ दोनों को स्ट्रिंग में बदलकर फिर तुलना करें
-        const vId = String(v.id).trim();
-        const dId = String(data.driverId).trim();
-      console.log("heyy",vId,dId)
-        if (vId === dId) {
-            console.log("✅ Match Found! Updating location...");
-            return { 
-                ...v, 
-                lat: data.lat, 
-                lng: data.lng, 
-                status: 'Moving' 
-            };
-        }
-        return v;
-    }));
-});
-    console.log(vehicles)
+    socket.on("driver_location_updated", (data) => {
+        console.log("Raw Socket Data:", data); 
+
+        setVehicles(prev => prev.map(v => {
+            const vId = String(v.id).trim();
+            const dId = String(data.driverId).trim();
+            if (vId === dId) {
+                console.log("✅ Match Found! Updating location...");
+                return { 
+                    ...v, 
+                    lat: data.lat, 
+                    lng: data.lng, 
+                    status: 'Moving' 
+                };
+            }
+            return v;
+        }));
+    });
+
     return () => socket.disconnect();
   }, []);
 
   return (
-    <div className="space-y-6 animate-fade-in z-0">
-      {/* 🗺️ Real Interactive Map */}
-      <div className="w-full h-96 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden shadow-lg">
-       <MapContainer center={[26.9124, 75.7873]} zoom={13} className="w-full h-full">
+    // Changed main wrapper to relative z-10 so it does not spill beneath responsive side draw bars
+    <div className="space-y-6 animate-fade-in relative z-10 w-full overflow-hidden p-1">
+      
+      {/* 🗺️ Real Interactive Map Container Wrapper */}
+      {/* Fixed: Added relative z-0 positioning to the leaflet context window explicitly */}
+      <div className="w-full h-80 sm:h-96 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden shadow-lg relative z-0">
+        <MapContainer center={[26.9124, 75.7873]} zoom={13} className="w-full h-full">
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           
           {vehicles.map((v) => (
@@ -88,14 +89,11 @@ socket.on("driver_location_updated", (data) => {
               </Marker>
             )
           ))}
-        </MapContainer> 
-        {/* <div className=' flex justify-center items-center pt-16'>
-          <p className='text-2xl'>Map not found</p>
-        </div> */}
+        </MapContainer>
       </div>
 
       {/* 📊 Fleet List */}
-      <div className="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
+      <div className="bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl p-4 sm:p-6 shadow-sm">
         <h4 className="text-sm font-bold uppercase tracking-wider mb-4">Live Active Fleet</h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {vehicles.map(vehicle => (
@@ -105,7 +103,6 @@ socket.on("driver_location_updated", (data) => {
                 <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
                   vehicle.status === 'Moving' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'
                 }`}>● {vehicle.status}</span>
-
               </div>
               <div className="text-xs text-gray-500 space-y-1">
                 <p>📍 Status: {vehicle.lat !== 0 ? "Active Location" : "Waiting for GPS..."}</p>
