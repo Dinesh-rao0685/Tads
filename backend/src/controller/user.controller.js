@@ -102,7 +102,7 @@ export const getAssignedApprovedDrivers = async (req, res) => {
 
         const assignedDrivers = await Assignment.find({ 
             status: 'approved' 
-        })
+        }).populate('driverId', 'name email ')
         console.log(getAssignedApprovedDrivers)
         res.status(200).json(assignedDrivers);
     } catch (error) {
