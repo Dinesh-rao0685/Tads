@@ -24,10 +24,10 @@ const MyAds = () => {
         {driverJobs.map((item) => (
           <div key={item.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-gray-50 dark:hover:bg-white/[0.01] transition-colors">
             <div className="space-y-1">
-              <h4 className="text-sm font-bold">{item.companyName}</h4>
+              <h4 className="text-sm font-bold">{item.campaignDetails.companyName}</h4>
               <div className="flex gap-4 text-[11px] text-gray-400">
                 <p>🗓️ {item.date}</p>
-                <p>📈 {item.amount}</p>
+                <p>📈 {item.budget}</p>
               </div>
             </div>
 
