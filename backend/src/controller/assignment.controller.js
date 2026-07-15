@@ -83,7 +83,14 @@ export const getDriverJobs = async (req, res) => {
       totalMilestonesPaid: job.totalMilestonesPaid || 0,            // पेआउट ट्रैक करने के लिए
       lastVerifiedAt: job.lastVerifiedAt,
       proofs: job.proofs || [],                                     // 👈 बेहद ज़रूरी: ओडोमीटर और किलोमीटर कैलकुलेशन के लिए
-      date: job.createdAt,
+      date: date: new Date(job.createdAt).toLocaleString("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+}),
       
       // कैंपेन और कंपनी की डिटेल्स को सुरक्षित रूप से भेजें
       campaignDetails: {
