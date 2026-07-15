@@ -81,14 +81,14 @@ const DriverApplications = () => {
               {/* ड्राइवर बायो डेटा */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1 gap-x-4 text-xs">
                 <p className="text-gray-800 dark:text-gray-200 font-bold">
-                  👤 {app.driverId?.fullname?.firstname} {app.driverId?.fullname?.lastname || 'Driver Partner'}
+                  👤 {app.driverId?.fullname?.firstname} {app.driverId?.name || 'Driver Partner'}
                 </p>
                 <p className="text-gray-400">📞 {app.driverId?.phone || 'N/A'}</p>
                 <p className="text-gray-500 dark:text-gray-400">
-                  🛺 Vehicle: <span className="font-semibold text-gray-700 dark:text-gray-300">{app.vehicleDetails?.model}</span>
+                  🛺 Vehicle: <span className="font-semibold text-gray-700 dark:text-gray-300">{app.driverId?.vehicleType}</span>
                 </p>
                 <p className="text-gray-500 dark:text-gray-400">
-                  🔢 Plate: <span className="font-mono font-bold text-gray-700 dark:text-gray-300 uppercase">{app.vehicleDetails?.vehicleNumber}</span>
+                  🔢 Plate: <span className="font-mono font-bold text-gray-700 dark:text-gray-300 uppercase">{app.driverId?.vehicleNumber}</span>
                 </p>
               </div>
             </div>
