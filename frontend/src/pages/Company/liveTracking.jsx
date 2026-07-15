@@ -39,7 +39,7 @@ const LiveTracking = () => {
     
     loadDrivers();
 
-   const socket = io("http://localhost:3000", {
+   const socket = io("https://transitads-frontend.onrender.com", {
     auth: { token: localStorage.getItem("token") }
 });
 
@@ -78,7 +78,7 @@ socket.on("driver_location_updated", (data) => {
     <div className="space-y-6 animate-fade-in z-0">
       {/* 🗺️ Real Interactive Map */}
       <div className="w-full h-96 rounded-2xl border border-gray-200 dark:border-gray-800 overflow-hidden shadow-lg">
-        {/* <MapContainer center={[26.9124, 75.7873]} zoom={13} className="w-full h-full">
+       <MapContainer center={[26.9124, 75.7873]} zoom={13} className="w-full h-full">
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           
           {vehicles.map((v) => (
@@ -88,10 +88,10 @@ socket.on("driver_location_updated", (data) => {
               </Marker>
             )
           ))}
-        </MapContainer> */}
-        <div className=' flex justify-center items-center pt-16'>
+        </MapContainer> 
+        {/* <div className=' flex justify-center items-center pt-16'>
           <p className='text-2xl'>Map not found</p>
-        </div>
+        </div> */}
       </div>
 
       {/* 📊 Fleet List */}
