@@ -27,7 +27,7 @@ const MyAds = () => {
               <h4 className="text-sm font-bold">{item.campaignDetails.companyName}</h4>
               <div className="flex gap-4 text-[11px] text-gray-400">
                 <p>🗓️ {item.date}</p>
-                <p>📈 {item.budget}</p>
+                <p>📈 {item.campaignDetails.budget}</p>
               </div>
             </div>
 
