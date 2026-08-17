@@ -80,7 +80,7 @@ const DriverDashboard = () => {
                   : 'hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400'
               }`}
             >
-              📊 Overview & Earnings
+              📊 Overviews & Earnings
             </button>
             <button
               onClick={() => handleTabChange('browse')}
