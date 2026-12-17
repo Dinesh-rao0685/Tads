@@ -3,7 +3,6 @@ import { gsap } from 'gsap';
 import img1 from '../../assets/driverdash/1.png';
 import img2 from '../../assets/driverdash/2.png';
 import img3 from '../../assets/driverdash/3.png';
-import img4 from '../../assets/driverdash/4.png';
 import {
   Wallet,
   MapPin,
@@ -25,50 +24,47 @@ import {
 } from 'lucide-react';
 import { AppContext } from '../../context/appContext';
 
-// 1. BANNER SLIDES (content preserved)
-const BANNER_SLIDES = [
+// 1. FULL-WIDTH DYNAMIC DRIVER BANNERS (matching Company Overview layout)
+const DRIVER_BANNERS = [
   {
     id: 1,
-    image: img1,
-    title: 'Submit Weekly Wrap Proofs',
-    ctaText: 'Upload Proofs',
-    targetTab: 'proofs',
-    ctaAlign: 'left',
-    ctaTheme: 'blue',
+    image: img3,
+    tag: 'Instant Route Earnings',
+    title: 'More Drives, More Earnings',
+    subtitle: 'Complete active wrap campaigns, keep your vehicle active, and earn 90% direct payouts.',
+    ctaText: 'View Campaigns',
+    targetTab: 'campaigns',
+    bgClass: 'bg-[#1D4ED8]',
+    fadeClass:
+      'from-[#1D4ED8] via-[#1D4ED8]/75 md:from-[#1D4ED8] md:via-[#1D4ED8]/55 md:via-35% to-transparent md:to-70%',
   },
   {
     id: 2,
     image: img2,
+    tag: 'Verified Vehicle Wraps',
     title: 'Turn Your Vehicle Into Ad Space',
-    ctaText: 'Start Earning',
-    targetTab: 'campaigns',
-    ctaAlign: 'left',
-    ctaTheme: 'blue',
+    subtitle: 'Drive your regular city routes and upload weekly odometer proof in seconds.',
+    ctaText: 'Upload Proofs',
+    targetTab: 'proofs',
+    bgClass: 'bg-[#0F172A]',
+    fadeClass:
+      'from-[#0F172A]/95 via-[#0F172A]/75 md:from-[#0F172A] md:via-[#0F172A]/65 md:via-38% to-transparent md:to-72%',
   },
   {
     id: 3,
-    image: img3,
-    title: 'Verified Drivers Get More Opportunities',
+    image: img1,
+    tag: 'Route-Matched Campaigns',
+    title: 'Verified Drivers Get More Ads',
+    subtitle: 'Keep your KYC profile verified to unlock priority city routes and higher payouts.',
     ctaText: 'Verify Profile',
     targetTab: 'settings',
-    ctaAlign: 'right',
-    ctaTheme: 'white',
-  },
-  {
-    id: 4,
-    image: img4,
-    title: 'More Drives, More Earnings',
-    ctaText: 'View Campaigns',
-    targetTab: 'campaigns',
-    ctaAlign: 'left',
-    ctaTheme: 'white',
+    bgClass: 'bg-[#1E3A8A]',
+    fadeClass:
+      'from-[#1E3A8A]/95 via-[#1E3A8A]/75 md:from-[#1E3A8A] md:via-[#1E3A8A]/65 md:via-38% to-transparent md:to-72%',
   },
 ];
 
-const DESKTOP_PAIRS = [
-  [BANNER_SLIDES[0], BANNER_SLIDES[1]],
-  [BANNER_SLIDES[2], BANNER_SLIDES[3]],
-];
+const BANNER_INTERVAL_MS = 4500;
 
 const FALLBACK_EARNINGS_DATA = {
   'Last 7 days': [
@@ -108,8 +104,6 @@ const TIMEFRAME_DAYS = {
   'Last 30 days': 30,
   'Last 90 days': 90,
 };
-
-const SLIDE_DURATION_MS = 3800;
 
 const buildSmoothPath = (points) => {
   if (points.length === 0) return '';
@@ -202,10 +196,8 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
   const navigateTab = onNavigateTab || setActiveTab;
 
   // Banner carousel states (manual + automatic)
-  const [mobileIndex, setMobileIndex] = useState(0);
-  const [desktopIndex, setDesktopIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const [navSignal, setNavSignal] = useState(0);
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const [isBannerPaused, setIsBannerPaused] = useState(false);
   const touchStartXRef = useRef(null);
 
   // Graph states
@@ -422,42 +414,32 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
     return () => ctx.revert();
   }, [timeframe, earningsWidth, profitWidth, distWidth, chartData]);
 
-  // Auto-advance banner (resets when user navigates manually)
+  // Auto-advance banner
+  const stepBanner = useCallback((dir) => {
+    setBannerIndex((prev) => (prev + dir + DRIVER_BANNERS.length) % DRIVER_BANNERS.length);
+  }, []);
+
   useEffect(() => {
-    if (isPaused) return;
+    if (isBannerPaused) return;
     const timer = setInterval(() => {
-      setMobileIndex((prev) => (prev + 1) % BANNER_SLIDES.length);
-      setDesktopIndex((prev) => (prev + 1) % DESKTOP_PAIRS.length);
-    }, SLIDE_DURATION_MS);
+      setBannerIndex((prev) => (prev + 1) % DRIVER_BANNERS.length);
+    }, BANNER_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [isPaused, navSignal]);
-
-  const stepMobileBanner = useCallback((delta) => {
-    setMobileIndex((prev) => (prev + delta + BANNER_SLIDES.length) % BANNER_SLIDES.length);
-    setNavSignal((n) => n + 1);
-  }, []);
-
-  const stepDesktopBanner = useCallback((delta) => {
-    setDesktopIndex((prev) => (prev + delta + DESKTOP_PAIRS.length) % DESKTOP_PAIRS.length);
-    setNavSignal((n) => n + 1);
-  }, []);
+  }, [isBannerPaused]);
 
   const handleBannerTouchStart = (e) => {
-    setIsPaused(true);
+    setIsBannerPaused(true);
     touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
   };
 
-  const handleBannerTouchEnd = (e, mode) => {
+  const handleBannerTouchEnd = (e) => {
     const endX = e.changedTouches?.[0]?.clientX ?? null;
     const startX = touchStartXRef.current;
     touchStartXRef.current = null;
-    setIsPaused(false);
+    setIsBannerPaused(false);
     if (startX === null || endX === null) return;
     const diff = startX - endX;
-    if (Math.abs(diff) > 40) {
-      if (mode === 'desktop') stepDesktopBanner(diff > 0 ? 1 : -1);
-      else stepMobileBanner(diff > 0 ? 1 : -1);
-    }
+    if (Math.abs(diff) > 40) stepBanner(diff > 0 ? 1 : -1);
   };
 
   const handleBannerAction = (targetTab) => {
@@ -611,138 +593,95 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
         </p>
       </section>
 
-      {/* ================= 1. MANUAL + AUTO LARGER BANNER CAROUSEL ================= */}
+      {/* ================= 1. DYNAMIC FULL-WIDTH BANNER CAROUSEL (MATCHING COMPANY) ================= */}
       <section
         ref={addSectionRef}
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-        className="opacity-0"
+        onMouseEnter={() => setIsBannerPaused(true)}
+        onMouseLeave={() => setIsBannerPaused(false)}
+        onTouchStart={handleBannerTouchStart}
+        onTouchEnd={handleBannerTouchEnd}
+        className="relative group w-full min-w-0 opacity-0"
       >
-        {/* ---- DESKTOP: 2-UP CAROUSEL WITH MANUAL ARROWS + DOTS + SWIPE ---- */}
-        <div
-          className="hidden lg:block relative group"
-          onTouchStart={handleBannerTouchStart}
-          onTouchEnd={(e) => handleBannerTouchEnd(e, 'desktop')}
-        >
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm">
-            <div
-              className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              style={{ transform: `translateX(-${desktopIndex * 100}%)` }}
-            >
-              {DESKTOP_PAIRS.map((pair, pairIdx) => (
-                <div key={pairIdx} className="w-full shrink-0 grid grid-cols-2 gap-4 bg-white p-1">
-                  {pair.map((slide) => (
-                    <div
-                      key={slide.id}
-                      className="group/card relative w-full h-[225px] xl:h-[260px] rounded-xl overflow-hidden bg-blue-950 border border-slate-200/80"
-                    >
-                      <img
-                        src={slide.image}
-                        alt={slide.title}
-                        className="w-full h-full object-fill transition-transform duration-500 group-hover/card:scale-[1.02]"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => handleBannerAction(slide.targetTab)}
-                        className={`absolute bottom-4 z-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-md transition-all duration-200 active:scale-95 ${
-                          slide.ctaAlign === 'right' ? 'right-5' : 'left-5'
-                        } ${
-                          slide.ctaTheme === 'white'
-                            ? 'bg-white text-blue-700 hover:bg-blue-50'
-                            : 'bg-blue-700 text-white hover:bg-blue-800'
-                        }`}
-                      >
-                        <span>{slide.ctaText}</span>
-                        <ArrowRight
-                          className="w-4 h-4 transition-transform duration-200 group-hover/card:translate-x-0.5"
-                          strokeWidth={2.5}
-                        />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Desktop Manual Scroll Arrows */}
-          <button
-            type="button"
-            onClick={() => stepDesktopBanner(-1)}
-            aria-label="Previous banners"
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-blue-700 shadow-md border border-slate-200/80 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-all active:scale-95"
+        <div className="w-full overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm">
+          <div
+            className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            style={{ transform: `translateX(-${bannerIndex * 100}%)` }}
           >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => stepDesktopBanner(1)}
-            aria-label="Next banners"
-            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-blue-700 shadow-md border border-slate-200/80 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-all active:scale-95"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* ---- MOBILE / TABLET: SINGLE CAROUSEL WITH MANUAL ARROWS + SWIPE ---- */}
-        <div
-          className="lg:hidden relative"
-          onTouchStart={handleBannerTouchStart}
-          onTouchEnd={(e) => handleBannerTouchEnd(e, 'mobile')}
-        >
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm bg-blue-950">
-            <div
-              className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              style={{ transform: `translateX(-${mobileIndex * 100}%)` }}
-            >
-              {BANNER_SLIDES.map((slide) => (
-                <div
-                  key={slide.id}
-                  className="relative w-full shrink-0 h-[150px] sm:h-[220px]"
-                >
+            {DRIVER_BANNERS.map((slide) => (
+              <div
+                key={slide.id}
+                className={`relative w-full shrink-0 overflow-hidden ${slide.bgClass} min-h-[155px] sm:min-h-[195px] lg:h-[250px] flex items-center`}
+              >
+                {/* Right-aligned vehicle/earning photography with smooth gradient fade */}
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-full md:w-[62%] overflow-hidden">
                   <img
                     src={slide.image}
                     alt={slide.title}
-                    className="w-full h-full object-fill"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 w-[196%] max-w-none h-auto opacity-65 sm:opacity-85 md:opacity-100 transition-transform duration-700 group-hover:scale-[1.02] select-none"
                   />
-
-                  <button
-                    type="button"
-                    onClick={() => handleBannerAction(slide.targetTab)}
-                    className={`absolute bottom-2.5 sm:bottom-4 z-10 inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold shadow-md active:scale-95 transition-transform ${
-                      slide.ctaAlign === 'right' ? 'right-3 sm:right-4' : 'left-3 sm:left-4'
-                    } ${
-                      slide.ctaTheme === 'white'
-                        ? 'bg-white text-blue-700'
-                        : 'bg-blue-700 text-white'
-                    }`}
-                  >
-                    <span>{slide.ctaText}</span>
-                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.5} />
-                  </button>
+                  <div className={`absolute inset-0 bg-gradient-to-r ${slide.fadeClass}`} />
                 </div>
-              ))}
-            </div>
-          </div>
 
-          {/* Mobile Manual Arrows */}
-          <button
-            type="button"
-            onClick={() => stepMobileBanner(-1)}
-            aria-label="Previous slide"
-            className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center active:scale-95"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => stepMobileBanner(1)}
-            aria-label="Next slide"
-            className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center active:scale-95"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+                {/* Crisp Responsive Typography & CTA */}
+                <div className="relative z-10 w-[85%] sm:w-full md:w-[52%] px-4 py-4 sm:px-8 sm:py-6 lg:px-10 space-y-2 sm:space-y-3">
+                  <span className="inline-block px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-white/15 text-blue-50 text-[11px] sm:text-xs font-semibold tracking-wide">
+                    {slide.tag}
+                  </span>
+                  <h2 className="text-lg sm:text-2xl lg:text-3xl font-bold !text-white tracking-tight leading-tight">
+                    {slide.title}
+                  </h2>
+                  <p className="text-xs sm:text-sm lg:text-base !text-blue-50/90 max-w-md leading-snug sm:leading-relaxed line-clamp-2">
+                    {slide.subtitle}
+                  </p>
+                  <div className="pt-0.5 sm:pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleBannerAction(slide.targetTab)}
+                      className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 py-1.5 sm:px-5 sm:py-2.5 rounded-full bg-white hover:bg-blue-50 text-blue-900 text-xs sm:text-sm font-bold shadow-md transition-all active:scale-95"
+                    >
+                      <span>{slide.ctaText}</span>
+                      <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Manual Prev / Next Arrows */}
+        <button
+          type="button"
+          onClick={() => stepBanner(-1)}
+          aria-label="Previous banner"
+          className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-blue-700 shadow-md border border-slate-200/80 items-center justify-center opacity-0 group-hover:opacity-100 transition-all active:scale-95"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => stepBanner(1)}
+          aria-label="Next banner"
+          className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-blue-700 shadow-md border border-slate-200/80 items-center justify-center opacity-0 group-hover:opacity-100 transition-all active:scale-95"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+
+        {/* Banner Dots */}
+        <div className="absolute bottom-3.5 right-4 sm:bottom-5 sm:right-6 z-20 flex items-center gap-1.5">
+          {DRIVER_BANNERS.map((slide, idx) => (
+            <button
+              key={slide.id}
+              type="button"
+              onClick={() => setBannerIndex(idx)}
+              aria-label={`Show banner ${idx + 1}`}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                bannerIndex === idx
+                  ? 'w-6 bg-white shadow-sm'
+                  : 'w-2 bg-white/55 hover:bg-white/80'
+              }`}
+            />
+          ))}
         </div>
       </section>
 
