@@ -82,7 +82,7 @@ function App() {
         />
 
         {/* डिफ़ॉल्ट रूप से लॉगिन पर भेजें */}
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Router>
  
