@@ -105,9 +105,54 @@ export const getAssignedApprovedDrivers = async (req, res) => {
         const assignedDrivers = await Assignment.find({
             campaignId: { $in: campaignIds },
             status: { $in: ['approved', 'running'] }
-        }).populate('driverId', 'name email vehicleType vehicleNumber');
+        })
+            .populate('driverId', 'name email phone vehicleType vehicleNumber lastLocation')
+            .populate('campaignId', 'title targetArea vehicleTypeRequired')
+            .sort({ updatedAt: -1 });
 
-        res.status(200).json(assignedDrivers);
+        const enriched = assignedDrivers.map((doc) => {
+            const obj = doc.toObject();
+            const driverLoc = obj.driverId?.lastLocation;
+            const latestProof = Array.isArray(obj.proofs) && obj.proofs.length > 0
+                ? obj.proofs[obj.proofs.length - 1]
+                : null;
+            const proofLoc = latestProof?.location;
+
+            const hasDriverCoords =
+                Number.isFinite(driverLoc?.lat) &&
+                Number.isFinite(driverLoc?.lng) &&
+                (driverLoc.lat !== 0 || driverLoc.lng !== 0);
+            const hasProofCoords =
+                Number.isFinite(proofLoc?.latitude) &&
+                Number.isFinite(proofLoc?.longitude) &&
+                (proofLoc.latitude !== 0 || proofLoc.longitude !== 0);
+
+            obj.resolvedLocation = hasDriverCoords
+                ? {
+                    lat: driverLoc.lat,
+                    lng: driverLoc.lng,
+                    accuracy: driverLoc.accuracy ?? null,
+                    speed: driverLoc.speed ?? null,
+                    heading: driverLoc.heading ?? null,
+                    updatedAt: driverLoc.updatedAt || null,
+                    source: 'live',
+                }
+                : hasProofCoords
+                    ? {
+                        lat: proofLoc.latitude,
+                        lng: proofLoc.longitude,
+                        accuracy: null,
+                        speed: null,
+                        heading: null,
+                        updatedAt: latestProof.submittedAt || null,
+                        source: 'proof',
+                    }
+                    : null;
+
+            return obj;
+        });
+
+        res.status(200).json(enriched);
     } catch (error) {
         console.error("Assignment Fetch Error:", error);
         res.status(500).json({ success: false, message: error.message });

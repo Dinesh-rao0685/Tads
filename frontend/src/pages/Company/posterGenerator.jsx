@@ -1,178 +1,646 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import API from "../../api/axios";
 import { toast } from "react-hot-toast";
+import { gsap } from "gsap";
+import {
+  Download,
+  Wand2,
+  Image as ImageIcon,
+  Loader2,
+  Copy,
+  Check,
+  Expand,
+  X,
+  RotateCcw,
+  ArrowRight,
+  Eraser,
+  Scan,
+} from "lucide-react";
 
-const PosterGenerator = () => {
+const VEHICLE_FORMATS = [
+  {
+    id: "cab",
+    label: "Cab",
+    aspectClass: "aspect-[4/3]",
+    sizeLabel: "4:3 • 1200×900",
+    textScaleLabel: "Medium-Large Text",
+  },
+  {
+    id: "auto",
+    label: "Auto",
+    aspectClass: "aspect-square",
+    sizeLabel: "1:1 • 1024×1024",
+    textScaleLabel: "Compact Bold Text",
+  },
+  {
+    id: "bus",
+    label: "Bus",
+    aspectClass: "aspect-[16/9]",
+    sizeLabel: "16:9 • 1600×900",
+    textScaleLabel: "Wide Large Headline",
+  },
+  {
+    id: "truck",
+    label: "Truck",
+    aspectClass: "aspect-[2/1]",
+    sizeLabel: "2:1 • 1800×900",
+    textScaleLabel: "Extra-Large Billboard Text",
+  },
+];
+
+const STYLE_PRESETS = [
+  {
+    id: "minimal",
+    label: "Minimal",
+    styleSummary: "Clean whitespace • Crisp medium type",
+  },
+  {
+    id: "bold",
+    label: "Bold",
+    styleSummary: "High-contrast colors • Heavy display type",
+  },
+  {
+    id: "dark",
+    label: "Luxury",
+    styleSummary: "Dark editorial tones • Refined accents",
+  },
+  {
+    id: "eco",
+    label: "Fresh",
+    styleSummary: "Bright airy palette • Modern clean type",
+  },
+];
+
+const QUICK_IDEAS = [
+  "Cold coffee brand launch with refreshing splash graphics and bold logo area",
+  "Fintech UPI app promotion with crisp teal waves and readable headline space",
+  "Organic grocery delivery campaign with fresh produce visuals and clean layout",
+];
+
+const PosterGenerator = ({ onUseInCampaign }) => {
   const [prompt, setPrompt] = useState("");
+  const [vehicleFormat, setVehicleFormat] = useState("cab");
+  const [stylePreset, setStylePreset] = useState("minimal");
   const [loading, setLoading] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [generatedImage, setGeneratedImage] = useState("");
+  const [history, setHistory] = useState([]);
+  const [copied, setCopied] = useState(false);
+  const [showSafeZone, setShowSafeZone] = useState(false);
+  const [previewExpanded, setPreviewExpanded] = useState(false);
 
-  const suggestions = [
-    "Minimalist sports car wrap, neon blue geometry lines, dark background, corporate style.",
-    "Futuristic electric delivery van advertisement banner, eco-friendly green leaf theme, cinematic lighting.",
-    "Bold and vibrant energy drink wrap design, splash effect, modern typography layout."
-  ];
+  const containerRef = useRef(null);
+  const resultRef = useRef(null);
+
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        ".studio-panel",
+        { y: 14, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.4,
+          stagger: 0.08,
+          ease: "power3.out",
+          clearProps: "transform",
+        },
+      );
+    }, containerRef);
+    return () => ctx.revert();
+  }, []);
+
+  useEffect(() => {
+    if (!generatedImage || !resultRef.current) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        resultRef.current,
+        { opacity: 0, scale: 0.97, y: 8 },
+        {
+          opacity: 1,
+          scale: 1,
+          y: 0,
+          duration: 0.4,
+          ease: "power3.out",
+          clearProps: "transform",
+        },
+      );
+    });
+    return () => ctx.revert();
+  }, [generatedImage]);
+
+  const activeFormat =
+    VEHICLE_FORMATS.find((v) => v.id === vehicleFormat) || VEHICLE_FORMATS[0];
+  const activeStyle =
+    STYLE_PRESETS.find((s) => s.id === stylePreset) || STYLE_PRESETS[0];
 
   const handleGenerate = async () => {
-    if (!prompt.trim()) return toast.error("Please enter a creative prompt!");
-    
+    const trimmed = prompt.trim();
+    if (!trimmed) {
+      toast.error("Please enter a prompt first.");
+      return;
+    }
+
     setLoading(true);
-    setGeneratedImage("");
+    setCopied(false);
     try {
-      const response = await API.post("/auth/company/generate-poster", { prompt }, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
+      // Send clean brand prompt; vehicleFormat & stylePreset determine poster size and typography scale
+      const response = await API.post("/auth/company/generate-poster", {
+        prompt: trimmed,
+        vehicleFormat,
+        stylePreset,
       });
 
-      if (response.data.success) {
-        setGeneratedImage(response.data.imageUrl);
-        // ✨ इमेज जनरेट होते ही इनपुट बॉक्स क्लियर (खाली) हो जाएगा
-        setPrompt(""); 
-        toast.success("AI Poster Generated Successfully! 🎨");
+      if (response.data.success && response.data.imageUrl) {
+        const uri = response.data.imageUrl;
+        setGeneratedImage(uri);
+        setHistory((prev) => [
+          { id: Date.now(), url: uri, label: trimmed },
+          ...prev.filter((item) => item.url !== uri),
+        ].slice(0, 4));
+        toast.success("Poster generated!");
+      } else {
+        toast.error("Could not generate poster. Please try again.");
       }
     } catch (error) {
       console.error(error);
-      toast.error("AI Server busy or token expired. Please try again.");
+      toast.error(
+        error.response?.data?.message ||
+          "AI Server busy or session expired. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // 📥 डाउनलोड और स्क्रीन रीसेट करने का हैंडलर
-  const handleDownloadAndReset = () => {
+  const handleCopyUri = async () => {
     if (!generatedImage) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(generatedImage);
+      } else {
+        const el = document.createElement("textarea");
+        el.value = generatedImage;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand("copy");
+        document.body.removeChild(el);
+      }
+      setCopied(true);
+      toast.success("Poster URI copied!");
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      toast.error("Could not copy automatically. Select and copy manually.");
+    }
+  };
 
-    // ब्राउज़र में डाउनलोड ट्रिगर करने के लिए एक नकली एंकर टैग बनाना
-    const link = document.createElement("a");
-    link.href = generatedImage;
-    link.download = `ai-poster-${Date.now()}.jpg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleDownload = async () => {
+    if (!generatedImage) return;
+    setDownloading(true);
+    const ext = generatedImage.includes("svg")
+      ? "svg"
+      : generatedImage.includes(".png") || generatedImage.startsWith("data:image/png")
+        ? "png"
+        : "jpg";
+    try {
+      if (generatedImage.startsWith("data:")) {
+        const link = document.createElement("a");
+        link.href = generatedImage;
+        link.download = `transitads-poster-${Date.now()}.${ext}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        const res = await fetch(generatedImage);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = `transitads-poster-${Date.now()}.${ext}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(blobUrl);
+      }
+      toast.success("Poster downloaded!");
+    } catch {
+      window.open(generatedImage, "_blank", "noopener,noreferrer");
+      toast.success("Opened poster in a new tab.");
+    } finally {
+      setDownloading(false);
+    }
+  };
 
-    // 🔄 डाउनलोड होते ही इमेज को स्क्रीन से हटाना (Reset State)
+  const handleReset = () => {
     setGeneratedImage("");
-    toast.success("Poster Downloaded & Studio Reset! 🚀");
+    setCopied(false);
   };
 
   return (
-    // 🌍 डायनेमिक कंटेनर: लाइट में वाइट, डार्क में जिंक-950
-    <div className="p-8 bg-white dark:bg-[#111827] border border-gray-200 dark:border-gray-800 rounded-2xl shadow-xl dark:shadow-2xl max-w-full mx-auto transition-all duration-300">
-      
-      {/* ✨ हेडर सेक्शन */}
-      <div className="flex flex-col items-center text-center gap-2 mb-6">
-        <div className="p-2.5 bg-blue-50 dark:bg-zinc-900 text-blue-600 dark:text-zinc-100 rounded-xl animate-pulse border border-transparent dark:border-zinc-800">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 21l-.813-5.096L3 15l5.096-.813L9 9l.813 5.096L15 15l-5.188.904zM19.006 4.905L18 9l-.905-4.095L13 4l4.095-.905L18 1l.905 4.095L23 4l-3.994.905z" />
-          </svg>
-        </div>
-        <div>
-          <h2 className="text-xl font-extrabold text-gray-800 dark:text-zinc-100 tracking-tight">AI Campaign Poster Generator</h2>
-          <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">Create high-converting transit ads instantly with artificial intelligence</p>
+    <div ref={containerRef} className="w-full min-w-0 space-y-5 sm:space-y-6">
+      {/* Top Heading Row matching Launch Section */}
+      <div className="studio-panel flex flex-col sm:flex-row sm:items-end justify-between gap-3 opacity-0">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            AI Poster Studio
+          </h2>
+          <p className="text-sm sm:text-base text-slate-600 mt-1">
+            Generate wrap banners, download posters, and copy the URI for your campaign.
+          </p>
         </div>
       </div>
 
-      {/* 📝 इनपुट एरिया */}
-      <div className="space-y-4">
-        <div className="relative">
-          <textarea
-            className="w-full p-4 bg-gray-50 dark:bg-zinc-900/50 border border-gray-200 dark:border-zinc-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-zinc-700 focus:border-blue-500 dark:focus:border-zinc-600 text-sm text-gray-700 dark:text-zinc-100 transition-all duration-200 resize-none placeholder-gray-400 dark:placeholder-zinc-600"
-            rows="4"
-            placeholder="Describe your vision (e.g., A sleek, modern food delivery truck advertisement wrap with floating fresh ingredients...)"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-        </div>
-
-        {/* 💡 सुझाये गए प्रॉम्प्ट्स के चिप्स */}
-        <div className="space-y-1.5">
-          <p className="text-xs font-semibold text-gray-400 dark:text-zinc-500 uppercase tracking-wider text-left">Try these ideas:</p>
-          <div className="flex flex-col gap-2">
-            {suggestions.map((suggest, index) => (
-              <button
-                key={index}
-                onClick={() => setPrompt(suggest)}
-                className="text-left text-xs bg-white dark:bg-zinc-900/30 hover:bg-gray-50 dark:hover:bg-zinc-900 text-gray-600 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-zinc-200 border border-gray-200 dark:border-zinc-900 hover:border-gray-300 dark:hover:border-zinc-800 p-2.5 rounded-lg transition-all duration-200 truncate"
-              >
-                💡 {suggest}
-              </button>
-            ))}
-          </div>
-        </div>
-        
-        {/* 🚀 जेनरेट बटन */}
-        <button
-          onClick={handleGenerate}
-          disabled={loading}
-          className="w-full bg-blue-500 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-bold py-3 px-4 rounded-xl shadow-lg active:scale-[0.99] hover:scale-[1.01] disabled:bg-gray-200 dark:disabled:bg-zinc-800 disabled:text-gray-400 dark:disabled:text-zinc-600 disabled:scale-100 disabled:shadow-none transition-all duration-200 text-sm flex items-center justify-center gap-2"
-        >
-          {loading ? (
-            <>
-              <svg className="animate-spin h-5 w-5 text-current" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-              </svg>
-              <span>AI is brewing your magic... 🎨</span>
-            </>
-          ) : (
-            <>
-              <span>Generate Studio Quality Poster</span>
-              <span>⚡</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      <hr className="my-6 border-gray-100 dark:border-zinc-900" />
-
-      {/* 🎬 एनिमेटेड आउटपुट बॉक्स */}
-      <div className="relative">
-        
-        {/* ⏳ 1. हाइब्रिड एनिमेटेड स्केलेटन लोडर */}
-        {loading && (
-          <div className="border border-gray-200 dark:border-zinc-900 rounded-xl p-4 bg-gray-50/50 dark:bg-zinc-900/20 space-y-4 animate-pulse">
-            <div className="w-full bg-gradient-to-r from-gray-200 via-gray-100 to-gray-200 dark:from-zinc-900 dark:via-zinc-800 dark:to-zinc-900 h-72 rounded-lg relative overflow-hidden before:absolute before:inset-0 before:-translate-x-full before:animate-[shimmer_1.5s_infinite] before:bg-gradient-to-r before:from-transparent before:via-white/20 dark:before:via-zinc-700/20 before:to-transparent"></div>
-            <div className="h-4 bg-gray-200 dark:bg-zinc-900 rounded w-1/3 mx-auto"></div>
-          </div>
-        )}
-
-        {/* 🖼️ 2. जनरेटेड इमेज और डाउनलोड बटन */}
-        {generatedImage && !loading && (
-          <div className="bg-gray-50 dark:bg-zinc-900/40 border border-gray-200 dark:border-zinc-900 p-4 rounded-xl text-center shadow-inner transition-all duration-500 scale-100 opacity-100 transform motion-safe:animate-[fadeIn_0.5s_ease-out]">
-            <p className="text-xs font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-widest mb-3">AI Masterpiece Ready</p>
-            
-            <div className="relative group overflow-hidden rounded-lg border border-gray-200 dark:border-zinc-800 mb-4 bg-gray-100 dark:bg-zinc-950">
-              <img 
-                src={generatedImage} 
-                alt="AI Generated Campaign" 
-                className="w-full max-h-80 object-contain rounded-lg transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-black/40 dark:bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-                <p className="text-white dark:text-zinc-300 text-xs font-medium tracking-wide px-3 py-1.5 bg-black/60 dark:bg-zinc-900/90 rounded-full backdrop-blur-sm border border-transparent dark:border-zinc-800">Ready to Save 💾</p>
+      {/* Equal-Height Responsive Grid matching Launch Section */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+        {/* LEFT COLUMN: PROMPT & STYLE BUILDER */}
+        <div className="studio-panel lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between gap-5 min-w-0 opacity-0">
+          <div className="space-y-5">
+            {/* Vehicle Format */}
+            <div>
+              <label className="block text-sm sm:text-base font-semibold text-slate-800 mb-2">
+                Vehicle Format
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {VEHICLE_FORMATS.map((item) => {
+                  const active = vehicleFormat === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setVehicleFormat(item.id)}
+                      className={`py-2.5 px-3 rounded-xl text-sm sm:text-base font-semibold border transition-all ${
+                        active
+                          ? "bg-teal-700 text-white border-teal-700 shadow-sm"
+                          : "bg-slate-50/70 text-slate-700 border-slate-200 hover:border-teal-300 hover:bg-white"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* 📥 डाउनलोड बटन विद क्लिक एंड रीसेट एनिमेशन */}
-            <button
-              onClick={handleDownloadAndReset}
-              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold py-2.5 px-4 rounded-xl transition-all duration-200 active:scale-[0.98] hover:scale-[1.005] flex items-center justify-center gap-2 shadow-md shadow-emerald-600/10"
-            >
-              <span>Download & Clear Studio</span>
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4 animate-bounce">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-              </svg>
-            </button>
-          </div>
-        )}
-        
-        {/* 💤 3. एम्प्टी स्टेट */}
-        {!generatedImage && !loading && (
-          <div className="border border-dashed border-gray-200 dark:border-zinc-900 rounded-xl p-8 text-center text-gray-400 dark:text-zinc-500 bg-gray-50/50 dark:bg-zinc-900/10">
-            <p className="text-sm">Your AI masterpiece will appear here</p>
-            <p className="text-xs text-gray-300 dark:text-zinc-600 mt-1">Write a prompt above to unlock the magic</p>
-          </div>
-        )}
+            {/* Visual Style */}
+            <div>
+              <label className="block text-sm sm:text-base font-semibold text-slate-800 mb-2">
+                Visual Style
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {STYLE_PRESETS.map((item) => {
+                  const active = stylePreset === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setStylePreset(item.id)}
+                      className={`py-2.5 px-3 rounded-xl text-sm sm:text-base font-semibold border transition-all ${
+                        active
+                          ? "bg-teal-700 text-white border-teal-700 shadow-sm"
+                          : "bg-slate-50/70 text-slate-700 border-slate-200 hover:border-teal-300 hover:bg-white"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
+            {/* Prompt Box */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="text-sm sm:text-base font-semibold text-slate-800">
+                  Poster Prompt
+                </label>
+                <div className="flex items-center gap-3">
+                  {prompt && (
+                    <button
+                      type="button"
+                      onClick={() => setPrompt("")}
+                      className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      <Eraser className="w-3.5 h-3.5" />
+                      <span>Clear</span>
+                    </button>
+                  )}
+                  <span className="text-xs sm:text-sm text-slate-500 font-medium">
+                    {prompt.length}/420
+                  </span>
+                </div>
+              </div>
+              <textarea
+                maxLength={420}
+                rows="4"
+                placeholder="Describe your product, colors, and banner text..."
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                className="w-full px-4 py-3 text-base rounded-xl bg-slate-50/70 border border-slate-200 outline-none focus:bg-white focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 text-slate-900 resize-none transition-all"
+              />
+            </div>
+
+            {/* Quick Starter Ideas */}
+            <div>
+              <p className="text-sm sm:text-base font-semibold text-slate-800 mb-2">
+                Quick Ideas
+              </p>
+              <div className="grid grid-cols-1 gap-2">
+                {QUICK_IDEAS.map((idea, idx) => {
+                  const isPicked = prompt.trim() === idea;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPrompt(idea)}
+                      className={`w-full text-left text-sm sm:text-base px-3.5 py-2.5 rounded-xl border transition-all whitespace-normal break-words leading-snug ${
+                        isPicked
+                          ? "bg-teal-50 border-teal-600 text-teal-900 font-medium"
+                          : "bg-slate-50/70 hover:bg-teal-50/70 text-slate-700 hover:text-teal-900 border-slate-200/80 hover:border-teal-300"
+                      }`}
+                    >
+                      {idea}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGenerate}
+            disabled={loading}
+            className="w-full bg-teal-700 hover:bg-teal-800 text-white font-semibold py-3.5 px-6 rounded-xl shadow-sm active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition-all text-base flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>Generating Poster...</span>
+              </>
+            ) : (
+              <>
+                <Wand2 className="w-5 h-5" />
+                <span>Generate Poster</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* RIGHT COLUMN: PREVIEW, DOWNLOAD & URI */}
+        <div className="studio-panel lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-sm flex flex-col justify-between gap-4 min-w-0 opacity-0">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                Poster Output
+              </h3>
+              <div className="flex items-center gap-2">
+                {generatedImage && !loading && (
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Reset</span>
+                  </button>
+                )}
+                <span
+                  className={`px-2.5 py-1 rounded-full text-xs sm:text-sm font-semibold ${
+                    loading
+                      ? "bg-amber-50 text-amber-700"
+                      : generatedImage
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {loading ? "Generating" : generatedImage ? "Ready" : "Standby"}
+                </span>
+              </div>
+            </div>
+
+            {/* Loading State */}
+            {loading && (
+              <div className="animate-pulse">
+                <div
+                  className={`w-full ${activeFormat.aspectClass} max-h-[340px] bg-slate-200/80 rounded-xl transition-all`}
+                />
+              </div>
+            )}
+
+            {/* Generated State */}
+            {generatedImage && !loading && (
+              <div ref={resultRef}>
+                <button
+                  type="button"
+                  onClick={() => setPreviewExpanded(true)}
+                  className={`relative group w-full ${activeFormat.aspectClass} max-h-[340px] rounded-xl overflow-hidden border border-slate-200 bg-slate-100 block transition-all`}
+                >
+                  <img
+                    src={generatedImage}
+                    alt="AI Generated Poster"
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                  {showSafeZone && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-3 sm:inset-4 border-2 border-dashed border-white/90 rounded-lg shadow-[0_0_0_999px_rgba(15,23,42,0.28)] flex items-end justify-start p-2"
+                    >
+                      <span className="px-2 py-0.5 rounded bg-slate-900/75 text-white text-[11px] font-semibold">
+                        Wrap Safe Zone ({activeFormat.sizeLabel})
+                      </span>
+                    </div>
+                  )}
+                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/75 text-white text-xs sm:text-sm font-semibold backdrop-blur-sm">
+                    <Expand className="w-4 h-4" />
+                    <span>Full View</span>
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* Empty State */}
+            {!generatedImage && !loading && (
+              <div
+                className={`relative w-full ${activeFormat.aspectClass} max-h-[340px] border border-dashed border-slate-200 rounded-xl p-6 flex flex-col items-center justify-center text-center bg-slate-50/60 space-y-1.5 overflow-hidden transition-all`}
+              >
+                {showSafeZone && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-3 sm:inset-4 border-2 border-dashed border-teal-600/60 rounded-lg"
+                  />
+                )}
+                <ImageIcon className="w-9 h-9 text-slate-400" />
+                <p className="text-base font-semibold text-slate-700">
+                  Poster preview appears here
+                </p>
+                <p className="text-xs sm:text-sm text-slate-500">
+                  {activeFormat.sizeLabel} &bull; {activeFormat.textScaleLabel}
+                </p>
+              </div>
+            )}
+
+            {/* Copy URL Bar always positioned cleanly below Poster Preview */}
+            <div className="space-y-2 pt-1">
+              <label className="block text-sm sm:text-base font-semibold text-slate-800">
+                Poster URL
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={generatedImage}
+                  placeholder="Generated poster URL will appear here..."
+                  onClick={(e) => {
+                    if (generatedImage) e.target.select();
+                  }}
+                  aria-label="Generated poster URL"
+                  className="flex-1 min-w-0 px-3.5 py-2.5 text-sm font-mono rounded-xl !bg-slate-50 border !border-slate-200 !text-slate-800 placeholder:text-slate-400 outline-none focus:!border-teal-700 truncate"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyUri}
+                  disabled={!generatedImage || loading}
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm sm:text-base font-semibold transition-all shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
+                    copied
+                      ? "bg-emerald-600 text-white"
+                      : "bg-teal-700 hover:bg-teal-800 text-white"
+                  }`}
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Copy URL</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Wrap Safe-Zone Feature + Recent History + Bottom Actions */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80">
+              <div className="min-w-0">
+                <p className="text-sm sm:text-base font-semibold text-slate-800">
+                  Poster Spec ({activeFormat.sizeLabel})
+                </p>
+                <p className="text-xs sm:text-sm text-slate-500">
+                  {activeFormat.textScaleLabel} &bull; {activeStyle.styleSummary}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSafeZone((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold border transition-all shrink-0 ${
+                  showSafeZone
+                    ? "bg-teal-700 text-white border-teal-700 shadow-sm"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-teal-300"
+                }`}
+              >
+                <Scan className="w-4 h-4" />
+                <span>{showSafeZone ? "Guide On" : "Show Guide"}</span>
+              </button>
+            </div>
+
+            {history.length > 1 && (
+              <div className="space-y-2 pt-3 border-t border-slate-100">
+                <p className="text-sm font-semibold text-slate-700">
+                  Recent ({history.length})
+                </p>
+                <div className="grid grid-cols-4 gap-2">
+                  {history.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setGeneratedImage(item.url);
+                        setCopied(false);
+                      }}
+                      title={item.label}
+                      className={`aspect-[16/10] rounded-lg overflow-hidden border-2 transition-all ${
+                        generatedImage === item.url
+                          ? "border-teal-700 ring-2 ring-teal-700/20"
+                          : "border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      <img
+                        src={item.url}
+                        alt={item.label}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={!generatedImage || loading || downloading}
+                className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-base font-semibold py-3.5 px-4 rounded-xl transition-all shadow-sm active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                {downloading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>Download</span>
+              </button>
+
+              {onUseInCampaign && (
+                <button
+                  type="button"
+                  onClick={() => onUseInCampaign(generatedImage)}
+                  disabled={!generatedImage || loading}
+                  className="inline-flex items-center justify-center gap-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-base font-semibold py-3.5 px-4 rounded-xl transition-all active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <span>Use in Launch Ad</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
+
+      {/* Full-Screen Modal */}
+      {previewExpanded && generatedImage && (
+        <div
+          onClick={() => setPreviewExpanded(false)}
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl border border-slate-200"
+          >
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+              <p className="text-base font-bold text-slate-900">Poster Preview</p>
+              <button
+                type="button"
+                onClick={() => setPreviewExpanded(false)}
+                aria-label="Close preview"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-100 flex items-center justify-center">
+              <img
+                src={generatedImage}
+                alt="AI Generated Poster Full View"
+                className="max-h-[75vh] w-auto rounded-xl object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

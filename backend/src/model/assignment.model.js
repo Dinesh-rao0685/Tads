@@ -24,7 +24,7 @@ const assignmentSchema = new mongoose.Schema({
       },
       rejectionReason: { type: String, default: '' },
       submittedAt: { type: Date, default: Date.now },
-      reviewedAt: { type: Date, default: Date.now } // 👈 आपके बैकएंड टाइम लॉजिक के लिए यह बेहद ज़रूरी है!
+      reviewedAt: { type: Date, default: null }
     }
   ]
 }, { timestamps: true });

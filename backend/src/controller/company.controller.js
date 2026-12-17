@@ -1,5 +1,7 @@
 import Company from '../model/company.model.js';
 import Assignment from "../model/assignment.model.js";
+import Campaign from "../model/campaign.model.js";
+import Wallet from "../model/wallet.model.js";
 import jwt from 'jsonwebtoken';
 
 import { BlacklistToken } from '../model/blackListedToken.model.js';
@@ -82,12 +84,15 @@ res.status(200).json({message:"user logged out successfully"})
 // 📋 1. सभी ड्राइवर्स के पेंडिंग प्रूफ्स की लिस्ट निकालना
 export const getPendingProofs = async (req, res) => {
   try {
-    // ऐसे असाइनमेंट्स ढूंढो जिनके proofs एरे में कम से कम एक प्रूफ का स्टेटस 'pending' हो
+    const companyCampaigns = await Campaign.find({ companyId: req.company._id }).select('_id');
+    const campaignIds = companyCampaigns.map((c) => c._id);
+
     const pendingAssignments = await Assignment.find({
+      campaignId: { $in: campaignIds },
       'proofs.status': 'pending'
     })
-    .populate('driverId', 'name email phone') // ड्राइवर की डिटेल्स साथ लाने के लिए
-    .populate('campaignId', 'title');         // कैंपेन का नाम लाने के लिए
+    .populate('driverId', 'name email phone')
+    .populate('campaignId', 'title');
 
     // फ्रंटएंड के काम को आसान बनाने के लिए डेटा को थोड़ा साफ़ (Flatten) कर देते हैं
     const cleanList = [];
@@ -123,73 +128,115 @@ export const getPendingProofs = async (req, res) => {
 
 export const verifyDriverProof = async (req, res) => {
   try {
-    const { assignmentId, proofId } = req.params; 
-    const { action, rejectionReason } = req.body;  
+    const { assignmentId, proofId } = req.params;
+    const { action, rejectionReason } = req.body;
 
-    // 🔍 1. पहले Assignment ID से पैरेंट डॉक्यूमेंट ढूंढें
-    const assignment = await Assignment.findById(assignmentId);
+    if (!['approved', 'rejected'].includes(action)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid verification action. Must be 'approved' or 'rejected'."
+      });
+    }
 
-    // अगर असाइनमेंट ही नहीं मिला (तो समझो फ्रंटएंड से गलत assignmentId आ रही है)
+    if (action === 'rejected' && !String(rejectionReason || '').trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a reason when rejecting a proof."
+      });
+    }
+
+    const assignment = await Assignment.findById(assignmentId).populate('campaignId', 'companyId title');
+
     if (!assignment) {
-      return res.status(404).json({ 
-        success: false, 
-        message: `Assignment not found! Please check if the Assignment ID (${assignmentId}) is correct.` 
+      return res.status(404).json({
+        success: false,
+        message: `Assignment not found! Please check if the Assignment ID (${assignmentId}) is correct.`
       });
     }
 
-    // 📟 2. मोंगोस के इन-बिल्ट .id() मेथड से एरे के अंदर का विशिष्ट प्रूफ ढूंढें
+    if (
+      req.company &&
+      assignment.campaignId?.companyId &&
+      assignment.campaignId.companyId.toString() !== req.company._id.toString()
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Unauthorized. This campaign belongs to another company."
+      });
+    }
+
     const proof = assignment.proofs.id(proofId);
-    
-    // अगर असाइनमेंट मिल गया पर उसके अंदर इस ID का कोई प्रूफ नहीं है
+
     if (!proof) {
-      return res.status(404).json({ 
-        success: false, 
-        message: `Proof log not found! This assignment doesn't contain a proof with ID: ${proofId}` 
+      return res.status(404).json({
+        success: false,
+        message: `Proof log not found! This assignment doesn't contain a proof with ID: ${proofId}`
       });
     }
 
-    // 🎯 3. प्रूफ के डेटा को सीधे अपडेट करें
+    const wasAlreadyApproved = proof.status === 'approved';
+    const reviewedAt = new Date();
+    const lockExpiresAt =
+      action === 'approved'
+        ? new Date(reviewedAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+
     proof.status = action;
-    proof.reviewedAt = new Date();
-    
-    if (action === 'rejected') {
-      proof.rejectionReason = rejectionReason;
-    } else {
-      proof.rejectionReason = ""; // अप्रूव होने पर पुराना रिजेक्शन क्लियर करें
+    proof.reviewedAt = reviewedAt;
+    proof.rejectionReason = action === 'rejected' ? String(rejectionReason).trim() : "";
+
+    if (action === 'approved') {
+      assignment.lastVerifiedAt = reviewedAt;
+      if (assignment.status === 'approved') {
+        assignment.status = 'running';
+      }
+      if (!wasAlreadyApproved) {
+        assignment.totalMilestonesPaid = (assignment.totalMilestonesPaid || 0) + 1;
+        let driverWallet = await Wallet.findOne({ ownerId: assignment.driverId });
+        if (!driverWallet) {
+          driverWallet = await Wallet.create({
+            ownerId: assignment.driverId,
+            balance: 2000,
+            totalWithdrawn: 0,
+            role: 'driver',
+          });
+        } else {
+          const prevBal = Number(driverWallet.balance?.toString() || 0);
+          driverWallet.balance = prevBal + 2000;
+          await driverWallet.save();
+        }
+      }
     }
 
-    // 💾 4. पैरेंट डॉक्यूमेंट को सेव करें (इससे 'new' वाली डेप्रिकेशन वार्निंग भी खत्म)
     await assignment.save();
 
-    // 📢 5. सॉकेट ट्रिगर (Real-time updates)
-   // 🎯 company.controller.js के अंदर सॉकेट वाला हिस्सा बदलें
+    const io = req.app.get('io');
+    if (io) {
+      const driverRoomId = assignment.driverId.toString();
 
-// io.emit की जगह अब हम सिर्फ़ टारगेटेड ड्राइवर के रूम में सिग्नल भेजेंगे 🤫
-const io = req.app.get('io');
-if (io) {
-  const driverRoomId = assignment.driverId.toString(); // ड्राइवर की मोंगो आईडी को स्ट्रिंग में बदला
-  
-  io.to(driverRoomId).emit('proof_status_updated', {
-    assignmentId: assignment._id,
-    proofId: proof._id,
-    status: action,
-    verificationStatus: action,
-    reviewedAt: proof.reviewedAt,
-    rejectionReason: action === 'rejected' ? rejectionReason : null
-  });
-  io.to(driverRoomId).emit('driver_jobs_updated', {
-    assignmentId: assignment._id,
-  });
-  io.to(driverRoomId).emit('wallet_updated', {
-    reason: `proof_${action}`,
-  });
-  
-  console.log(`📡 Secure real-time status '${action}' sent strictly to Room/Driver ID: ${driverRoomId}`);
-}
+      io.to(driverRoomId).emit('proof_status_updated', {
+        assignmentId: assignment._id,
+        proofId: proof._id,
+        status: action,
+        verificationStatus: action,
+        reviewedAt: proof.reviewedAt,
+        lockExpiresAt,
+        rejectionReason: action === 'rejected' ? proof.rejectionReason : null
+      });
+      io.to(driverRoomId).emit('driver_jobs_updated', {
+        assignmentId: assignment._id,
+      });
+      io.to(driverRoomId).emit('wallet_updated', {
+        reason: `proof_${action}`,
+      });
+
+      console.log(`📡 Secure real-time status '${action}' sent strictly to Room/Driver ID: ${driverRoomId}`);
+    }
 
     return res.status(200).json({
       success: true,
-      message: `Proof has been successfully ${action}! 🎉`,
+      message: `Proof has been successfully ${action}!`,
+      lockExpiresAt,
       data: assignment
     });
 

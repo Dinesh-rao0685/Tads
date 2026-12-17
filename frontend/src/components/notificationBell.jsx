@@ -2,7 +2,13 @@ import React, { useState, useRef, useEffect, useContext } from "react";
 import { Bell, CheckCheck, Trash2 } from "lucide-react";
 import { AppContext } from "../context/appContext";
 
-const NotificationBell = ({ onSelectTab, darkVariant = false }) => {
+const NotificationBell = ({
+  onSelectTab,
+  darkVariant = false,
+  brandVariant = false,
+  companyMobileTeal = false,
+  driverMobileBlue = false,
+}) => {
   const {
     notifications = [],
     unreadCount = 0,
@@ -43,25 +49,63 @@ const NotificationBell = ({ onSelectTab, darkVariant = false }) => {
         type="button"
         onClick={handleToggle}
         aria-label="Live notifications"
-        className={`relative p-2 sm:p-2.5 rounded-xl transition-colors ${
-          darkVariant
-            ? "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10"
-            : open
-              ? "bg-blue-50 text-blue-700"
-              : "text-slate-600 hover:text-blue-700 hover:bg-blue-50"
+        className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl lg:rounded-full flex items-center justify-center transition-colors ${
+          companyMobileTeal || driverMobileBlue
+            ? open
+              ? "bg-white/20 text-white lg:bg-slate-900/15 lg:text-slate-900"
+              : "text-white/90 hover:text-white hover:bg-white/15 lg:text-slate-700 lg:hover:text-slate-900 lg:hover:bg-slate-900/10"
+            : brandVariant
+              ? open
+                ? "bg-blue-50 text-blue-700 lg:bg-slate-900/15 lg:text-slate-900"
+                : "text-slate-600 hover:text-blue-700 hover:bg-blue-50 lg:text-slate-700 lg:hover:text-slate-900 lg:hover:bg-slate-900/10"
+              : darkVariant
+                ? "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10"
+                : open
+                  ? "bg-blue-50 text-blue-700"
+                  : "text-slate-600 hover:text-blue-700 hover:bg-blue-50"
         }`}
       >
-        <Bell className="w-5 h-5" strokeWidth={1.8} />
+        <Bell className="w-[19px] h-[19px]" strokeWidth={1.9} />
         {unreadCount > 0 ? (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white shadow-sm">
+          <span
+            className={`absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 shadow-sm ${
+              companyMobileTeal
+                ? "ring-teal-800 lg:ring-[#e9ecef]"
+                : driverMobileBlue
+                  ? "ring-blue-700 lg:ring-[#e9ecef]"
+                  : brandVariant
+                    ? "ring-white lg:ring-[#e9ecef]"
+                    : "ring-white"
+            }`}
+          >
             <span className="absolute inset-0 rounded-full bg-red-500 animate-ping opacity-60" />
             <span className="relative">{unreadCount > 9 ? "9+" : unreadCount}</span>
           </span>
         ) : (
           <span
             title={isSocketConnected ? "Real-time connected" : "Connecting..."}
-            className={`absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-2 h-2 rounded-full ring-2 ring-white ${
-              isSocketConnected ? "bg-emerald-500" : "bg-slate-300"
+            className={`absolute top-2 right-2 w-2 h-2 rounded-full ring-2 ${
+              companyMobileTeal
+                ? "ring-teal-800 lg:ring-[#e9ecef]"
+                : driverMobileBlue
+                  ? "ring-blue-700 lg:ring-[#e9ecef]"
+                  : brandVariant
+                    ? "ring-white lg:ring-[#e9ecef]"
+                    : "ring-white"
+            } ${
+              isSocketConnected
+                ? companyMobileTeal || driverMobileBlue
+                  ? "bg-emerald-400 lg:bg-emerald-600"
+                  : brandVariant
+                    ? "bg-emerald-500 lg:bg-emerald-600"
+                    : "bg-emerald-500"
+                : companyMobileTeal
+                  ? "bg-teal-200 lg:bg-slate-500"
+                  : driverMobileBlue
+                    ? "bg-blue-200 lg:bg-slate-500"
+                    : brandVariant
+                      ? "bg-slate-300 lg:bg-slate-500"
+                      : "bg-slate-300"
             }`}
           />
         )}

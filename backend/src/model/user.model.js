@@ -14,7 +14,15 @@ const userSchema = new mongoose.Schema({
   drivingLicenseUrl: { type: String, default: "" },
   rcUrl: { type: String, default: "" },
   isKycVerified: { type: Boolean, default: true },
-  walletBalance: { type: Number, default: 0 }
+  walletBalance: { type: Number, default: 0 },
+  lastLocation: {
+    lat: { type: Number, default: null },
+    lng: { type: Number, default: null },
+    accuracy: { type: Number, default: null },
+    speed: { type: Number, default: null },
+    heading: { type: Number, default: null },
+    updatedAt: { type: Date, default: null },
+  },
 }, { timestamps: true });
 
 // Password Hashing Hook

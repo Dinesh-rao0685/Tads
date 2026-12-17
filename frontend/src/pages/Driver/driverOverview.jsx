@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useContext, useMemo, useCallback } from 'react';
 import { gsap } from 'gsap';
 import img1 from '../../assets/driverdash/1.png';
 import img2 from '../../assets/driverdash/2.png';
@@ -9,14 +9,14 @@ import {
   MapPin,
   Layers,
   Activity,
-  ArrowUp,
   ArrowRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ShieldCheck,
   Car,
   Clock,
   Mail,
-  Headphones,
   CheckCircle2,
   Heart,
   TrendingUp,
@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { AppContext } from '../../context/appContext';
 
-// 1. BANNER SLIDES
+// 1. BANNER SLIDES (content preserved)
 const BANNER_SLIDES = [
   {
     id: 1,
@@ -65,15 +65,11 @@ const BANNER_SLIDES = [
   },
 ];
 
-// Clone first item at the end for seamless infinite forward-only sliding
-const MOBILE_LOOP_SLIDES = [...BANNER_SLIDES, BANNER_SLIDES[0]];
 const DESKTOP_PAIRS = [
   [BANNER_SLIDES[0], BANNER_SLIDES[1]],
   [BANNER_SLIDES[2], BANNER_SLIDES[3]],
 ];
-const DESKTOP_LOOP_PAIRS = [...DESKTOP_PAIRS, DESKTOP_PAIRS[0]];
 
-// Baseline graph datasets used when no varied dated proof history exists yet
 const FALLBACK_EARNINGS_DATA = {
   'Last 7 days': [
     { date: 'Day 1', earnings: 510, distance: 68, profit: 459 },
@@ -113,7 +109,8 @@ const TIMEFRAME_DAYS = {
   'Last 90 days': 90,
 };
 
-// Helper to build a smooth SVG cubic bezier path
+const SLIDE_DURATION_MS = 3800;
+
 const buildSmoothPath = (points) => {
   if (points.length === 0) return '';
   if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
@@ -165,20 +162,51 @@ const getNearestPointIndex = (containerEl, points, clientX) => {
   return closestIdx;
 };
 
-const SLIDE_DURATION_MS = 3500;
+const makeChartHandlers = (points, setIdx) => ({
+  onPointerMove: (e) => setIdx(getNearestPointIndex(e.currentTarget, points, e.clientX)),
+  onPointerLeave: () => setIdx(null),
+  onTouchStart: (e) => {
+    if (e.touches?.[0]) {
+      setIdx(getNearestPointIndex(e.currentTarget, points, e.touches[0].clientX));
+    }
+  },
+  onTouchMove: (e) => {
+    if (e.touches?.[0]) {
+      setIdx(getNearestPointIndex(e.currentTarget, points, e.touches[0].clientX));
+    }
+  },
+});
+
+const GraphHoverTooltip = ({ point, containerWidth, label, valueText, dotColor }) => {
+  if (!point) return null;
+  return (
+    <div
+      className="pointer-events-none absolute top-2 z-20 bg-[#0F172A] text-white rounded-xl px-3.5 py-2 shadow-lg border border-slate-700/70 text-xs sm:text-sm min-w-[136px]"
+      style={{
+        left: `clamp(8px, calc(${(point.x / Math.max(containerWidth, 1)) * 100}% - 68px), calc(100% - 148px))`,
+      }}
+    >
+      <div className="flex items-center gap-1.5 text-slate-300 font-medium">
+        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: dotColor }} />
+        <span>{point.date}</span>
+      </div>
+      <p className="text-sm sm:text-base font-bold text-white mt-0.5">
+        {valueText} <span className="text-xs font-normal text-slate-300">{label}</span>
+      </p>
+    </div>
+  );
+};
 
 const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
   const { driverJobs = [], AllCampaigns = [], user } = useContext(AppContext);
   const navigateTab = onNavigateTab || setActiveTab;
 
-  // Infinite forward-only carousel state
+  // Banner carousel states (manual + automatic)
   const [mobileIndex, setMobileIndex] = useState(0);
-  const [mobileAnimate, setMobileAnimate] = useState(true);
-
   const [desktopIndex, setDesktopIndex] = useState(0);
-  const [desktopAnimate, setDesktopAnimate] = useState(true);
-
   const [isPaused, setIsPaused] = useState(false);
+  const [navSignal, setNavSignal] = useState(0);
+  const touchStartXRef = useRef(null);
 
   // Graph states
   const [timeframe, setTimeframe] = useState('Last 30 days');
@@ -194,8 +222,8 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
   const dropdownRef = useRef(null);
 
   const earningsWidth = useObservedWidth(earningsContainerRef, 640);
-  const profitWidth = useObservedWidth(profitContainerRef, 360);
-  const distWidth = useObservedWidth(distContainerRef, 360);
+  const profitWidth = useObservedWidth(profitContainerRef, 640);
+  const distWidth = useObservedWidth(distContainerRef, 640);
 
   const sectionRefs = useRef([]);
   const earningsLineRef = useRef(null);
@@ -211,7 +239,6 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
     }
   };
 
-  // Close timeframe dropdown on outside click
   useEffect(() => {
     const handleOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -258,27 +285,21 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
         id: 'earnings',
         label: 'Total Earnings',
         value: `₹${totalEarningsAmount.toLocaleString('en-IN')}`,
-        trend: hasActiveCampaigns ? `${activeJobs.length} paid` : '0%',
-        trendType: hasActiveCampaigns && totalEarningsAmount > 0 ? 'up' : 'neutral',
-        subLabel: hasActiveCampaigns ? 'from active wraps' : 'start a wrap to earn',
+        trendType: 'metric',
         icon: Wallet,
       },
       {
         id: 'distance',
         label: 'Distance Covered',
         value: `${totalKmCalculated.toLocaleString('en-IN')} km`,
-        trend: totalKmCalculated > 0 ? 'Live' : '0%',
-        trendType: totalKmCalculated > 0 ? 'up' : 'neutral',
-        subLabel: 'verified odometer',
+        trendType: 'metric',
         icon: MapPin,
       },
       {
         id: 'wraps',
         label: 'Active Ad Wraps',
         value: String(activeJobs.length),
-        trend: `${AllCampaigns.length} open`,
-        trendType: AllCampaigns.length > 0 ? 'up' : 'neutral',
-        subLabel: 'marketplace ads',
+        trendType: 'metric',
         icon: Layers,
       },
       {
@@ -287,21 +308,12 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
         value: hasActiveCampaigns ? 'Active' : user?.isKycVerified ? 'Ready' : 'Pending',
         trendType: 'status',
         isActiveState: hasActiveCampaigns || Boolean(user?.isKycVerified),
-        subLabel: hasActiveCampaigns ? 'GPS & wrap verified' : 'GPS tracking active',
         icon: Activity,
       },
     ],
-    [
-      totalEarningsAmount,
-      totalKmCalculated,
-      activeJobs.length,
-      hasActiveCampaigns,
-      AllCampaigns.length,
-      user?.isKycVerified,
-    ]
+    [totalEarningsAmount, totalKmCalculated, activeJobs.length, hasActiveCampaigns, user?.isKycVerified]
   );
 
-  // Build chart series from real proof history only when there are varied multi-day points
   const chartData = useMemo(() => {
     const daysLimit = TIMEFRAME_DAYS[timeframe] || 30;
     const cutoff = referenceNow - daysLimit * 24 * 60 * 60 * 1000;
@@ -334,7 +346,6 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
     return FALLBACK_EARNINGS_DATA[timeframe];
   }, [activeJobs, timeframe, referenceNow]);
 
-  // Quick search matches across marketplace campaigns when searchQuery is non-empty
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
@@ -346,22 +357,21 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
     ).slice(0, 4);
   }, [AllCampaigns, searchQuery]);
 
-  // GSAP staggered entrance for sections
+  // GSAP section entrance
   useEffect(() => {
     const ctx = gsap.context(() => {
       gsap.fromTo(
         sectionRefs.current,
-        { y: 14, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.45, stagger: 0.08, ease: 'power3.out' }
+        { y: 16, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.5, stagger: 0.08, ease: 'power3.out' }
       );
     });
     return () => ctx.revert();
   }, []);
 
-  // GSAP animations for all 3 distinct graphs
+  // GSAP animations for all 3 graphs
   useEffect(() => {
     const ctx = gsap.context(() => {
-      // 1. Earnings spline draw-in + area fade + dot pop
       const eLine = earningsLineRef.current;
       if (eLine) {
         const len = eLine.getTotalLength();
@@ -382,44 +392,21 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
         gsap.fromTo(
           earningsDotsRef.current.children,
           { scale: 0, opacity: 0, transformOrigin: 'center center' },
-          {
-            scale: 1,
-            opacity: 1,
-            duration: 0.35,
-            stagger: 0.035,
-            delay: 0.2,
-            ease: 'back.out(1.6)',
-          }
+          { scale: 1, opacity: 1, duration: 0.35, stagger: 0.035, delay: 0.2, ease: 'back.out(1.6)' }
         );
       }
-
-      // 2. Net Profit vertical bar rise
       if (profitBarsRef.current?.children?.length) {
         gsap.fromTo(
           profitBarsRef.current.children,
           { scaleY: 0, opacity: 0.2, transformOrigin: 'bottom center' },
-          {
-            scaleY: 1,
-            opacity: 1,
-            duration: 0.55,
-            stagger: 0.04,
-            ease: 'power3.out',
-          }
+          { scaleY: 1, opacity: 1, duration: 0.55, stagger: 0.04, ease: 'power3.out' }
         );
       }
-
-      // 3. Distance column + trend curve animation
       if (distBarsRef.current?.children?.length) {
         gsap.fromTo(
           distBarsRef.current.children,
           { scaleY: 0, opacity: 0.3, transformOrigin: 'bottom center' },
-          {
-            scaleY: 1,
-            opacity: 1,
-            duration: 0.5,
-            stagger: 0.035,
-            ease: 'power2.out',
-          }
+          { scaleY: 1, opacity: 1, duration: 0.5, stagger: 0.035, ease: 'power2.out' }
         );
       }
       const dLine = distLineRef.current;
@@ -435,30 +422,41 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
     return () => ctx.revert();
   }, [timeframe, earningsWidth, profitWidth, distWidth, chartData]);
 
-  // Always advance forward (never rewind backward)
+  // Auto-advance banner (resets when user navigates manually)
   useEffect(() => {
     if (isPaused) return;
     const timer = setInterval(() => {
-      setMobileAnimate(true);
-      setMobileIndex((prev) => (prev >= BANNER_SLIDES.length ? 1 : prev + 1));
-
-      setDesktopAnimate(true);
-      setDesktopIndex((prev) => (prev >= DESKTOP_PAIRS.length ? 1 : prev + 1));
+      setMobileIndex((prev) => (prev + 1) % BANNER_SLIDES.length);
+      setDesktopIndex((prev) => (prev + 1) % DESKTOP_PAIRS.length);
     }, SLIDE_DURATION_MS);
     return () => clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, navSignal]);
 
-  const handleDesktopTransitionEnd = () => {
-    if (desktopIndex === DESKTOP_PAIRS.length) {
-      setDesktopAnimate(false);
-      setDesktopIndex(0);
-    }
+  const stepMobileBanner = useCallback((delta) => {
+    setMobileIndex((prev) => (prev + delta + BANNER_SLIDES.length) % BANNER_SLIDES.length);
+    setNavSignal((n) => n + 1);
+  }, []);
+
+  const stepDesktopBanner = useCallback((delta) => {
+    setDesktopIndex((prev) => (prev + delta + DESKTOP_PAIRS.length) % DESKTOP_PAIRS.length);
+    setNavSignal((n) => n + 1);
+  }, []);
+
+  const handleBannerTouchStart = (e) => {
+    setIsPaused(true);
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
   };
 
-  const handleMobileTransitionEnd = () => {
-    if (mobileIndex === BANNER_SLIDES.length) {
-      setMobileAnimate(false);
-      setMobileIndex(0);
+  const handleBannerTouchEnd = (e, mode) => {
+    const endX = e.changedTouches?.[0]?.clientX ?? null;
+    const startX = touchStartXRef.current;
+    touchStartXRef.current = null;
+    setIsPaused(false);
+    if (startX === null || endX === null) return;
+    const diff = startX - endX;
+    if (Math.abs(diff) > 40) {
+      if (mode === 'desktop') stepDesktopBanner(diff > 0 ? 1 : -1);
+      else stepMobileBanner(diff > 0 ? 1 : -1);
     }
   };
 
@@ -467,8 +465,6 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
       navigateTab(targetTab);
     }
   };
-
-  const activeMobileDot = mobileIndex % BANNER_SLIDES.length;
 
   const getVisibleXLabel = (idx, total, compact) => {
     if (!compact) {
@@ -480,8 +476,8 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
 
   // ================= GRAPH 1: EARNINGS AREA + SPLINE GEOMETRY =================
   const eCompact = earningsWidth < 520;
-  const eH = eCompact ? 235 : 290;
-  const ePad = { l: eCompact ? 50 : 68, r: eCompact ? 16 : 26, t: 20, b: 36 };
+  const eH = eCompact ? 225 : 275;
+  const ePad = { l: eCompact ? 48 : 64, r: eCompact ? 16 : 24, t: 24, b: 34 };
   const ePlotW = earningsWidth - ePad.l - ePad.r;
   const ePlotH = eH - ePad.t - ePad.b;
   const eVals = chartData.map((d) => d.earnings);
@@ -498,41 +494,41 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
       ? `${eLinePath} L ${ePoints[ePoints.length - 1].x} ${ePad.t + ePlotH} L ${ePoints[0].x} ${ePad.t + ePlotH} Z`
       : '';
   const eActive = hoveredEarningsIdx !== null ? ePoints[hoveredEarningsIdx] : null;
-  const eDisplay = eActive || ePoints[ePoints.length - 1];
   const eTotal = eVals.reduce((s, v) => s + v, 0);
   const ePeak = eVals.length ? Math.max(...eVals) : 0;
 
   // ================= GRAPH 2: NET PROFIT BAR CHART GEOMETRY =================
   const pCompact = profitWidth < 520;
-  const pH = pCompact ? 235 : 280;
-  const pPad = { l: pCompact ? 50 : 66, r: pCompact ? 16 : 24, t: 20, b: 36 };
+  const pH = pCompact ? 225 : 270;
+  const pPad = { l: pCompact ? 48 : 64, r: pCompact ? 16 : 24, t: 24, b: 34 };
   const pPlotW = profitWidth - pPad.l - pPad.r;
   const pPlotH = pH - pPad.t - pPad.b;
   const pVals = chartData.map((d) => d.profit);
   const pMax = Math.ceil(Math.max(800, ...pVals) / 200) * 200;
   const pTicks = [0, pMax * 0.25, pMax * 0.5, pMax * 0.75, pMax];
   const pSlotW = pPlotW / Math.max(chartData.length, 1);
-  const pBarW = Math.min(44, Math.max(14, pSlotW * 0.55));
+  const pBarW = Math.min(42, Math.max(14, pSlotW * 0.54));
   const pBars = chartData.map((item, idx) => {
     const h = Math.max(6, (item.profit / pMax) * pPlotH);
     const x = pPad.l + idx * pSlotW + pSlotW / 2;
+    const y = pPad.t + pPlotH - h;
     return {
       ...item,
       x,
+      y,
       barX: x - pBarW / 2,
-      barY: pPad.t + pPlotH - h,
+      barY: y,
       barH: h,
     };
   });
-  const pDisplay =
-    (hoveredProfitIdx !== null ? pBars[hoveredProfitIdx] : null) || pBars[pBars.length - 1];
+  const pActive = hoveredProfitIdx !== null ? pBars[hoveredProfitIdx] : null;
   const pTotal = pVals.reduce((s, v) => s + v, 0);
   const pAvg = pVals.length ? Math.round(pTotal / pVals.length) : 0;
 
   // ================= GRAPH 3: DISTANCE COLUMN + TREND CURVE GEOMETRY =================
   const dCompact = distWidth < 520;
-  const dH = dCompact ? 235 : 280;
-  const dPad = { l: dCompact ? 52 : 68, r: dCompact ? 16 : 24, t: 20, b: 36 };
+  const dH = dCompact ? 225 : 270;
+  const dPad = { l: dCompact ? 50 : 66, r: dCompact ? 16 : 24, t: 24, b: 34 };
   const dPlotW = distWidth - dPad.l - dPad.r;
   const dPlotH = dH - dPad.t - dPad.b;
   const dVals = chartData.map((d) => d.distance);
@@ -547,46 +543,45 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
     return { ...item, x, y, barX: x - dBarW / 2, barH: h };
   });
   const dLinePath = buildSmoothPath(dPoints);
-  const dDisplay =
-    (hoveredDistIdx !== null ? dPoints[hoveredDistIdx] : null) || dPoints[dPoints.length - 1];
+  const dActive = hoveredDistIdx !== null ? dPoints[hoveredDistIdx] : null;
   const dTotal = dVals.reduce((s, v) => s + v, 0);
   const dPeak = dVals.length ? Math.max(...dVals) : 0;
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="w-full min-w-0 space-y-6 sm:space-y-9">
       {/* Quick Search Matches (when searching from navbar) */}
       {searchQuery.trim() && (
-        <section className="bg-white rounded-2xl p-4 border border-blue-200/80 shadow-sm">
+        <section className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900">
               Matching Campaigns ({searchMatches.length})
             </h3>
             <button
               type="button"
               onClick={() => handleBannerAction('campaigns')}
-              className="text-xs sm:text-sm font-semibold text-blue-700 hover:underline"
+              className="text-sm font-semibold text-blue-700 hover:underline"
             >
-              View All Ads &rarr;
+              View All &rarr;
             </button>
           </div>
           {searchMatches.length === 0 ? (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-600">
               No active campaigns match &ldquo;{searchQuery}&rdquo;.
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {searchMatches.map((ad) => (
                 <button
                   key={ad._id}
                   type="button"
                   onClick={() => handleBannerAction('campaigns')}
-                  className="text-left p-3 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-100 transition-colors flex items-center justify-between gap-2"
+                  className="text-left p-3.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-100 transition-colors flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 truncate">{ad.title}</p>
+                    <p className="text-sm font-semibold text-slate-900 truncate">{ad.title}</p>
                     <p className="text-xs text-slate-500 uppercase">{ad.vehicleTypeRequired}</p>
                   </div>
-                  <span className="text-xs sm:text-sm font-bold text-blue-700 shrink-0">
+                  <span className="text-sm font-bold text-blue-700 shrink-0">
                     ₹{ad.budget || ad.payout || 'N/A'}
                   </span>
                 </button>
@@ -596,134 +591,183 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
         </section>
       )}
 
-      {/* ================= 1. INFINITE FORWARD BANNER CAROUSEL ================= */}
+      {/* ================= 0. DRIVER WELCOME HEADER ================= */}
+      <section ref={addSectionRef} className="w-full min-w-0 opacity-0">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
+            Welcome back,{' '}
+            <span className="text-blue-700">
+              {(user?.name || user?.fullName || 'Driver').trim().split(/\s+/)[0]}
+            </span>
+          </h2>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-xs sm:text-sm font-semibold">
+            <CheckCircle2 className="w-3.5 h-3.5 text-blue-700" />
+            {user?.isKycVerified !== false ? 'Verified' : 'Pending KYC'}
+          </span>
+        </div>
+        <p className="mt-1 text-sm sm:text-[15px] text-slate-600">
+          Here is a quick look at your{' '}
+          <span className="font-medium text-blue-700">active wraps</span>, daily routes, and payouts.
+        </p>
+      </section>
+
+      {/* ================= 1. MANUAL + AUTO LARGER BANNER CAROUSEL ================= */}
       <section
         ref={addSectionRef}
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
         className="opacity-0"
       >
-        {/* ---- DESKTOP: INFINITE FORWARD 2-UP CAROUSEL ---- */}
-        <div className="hidden lg:block overflow-hidden rounded-2xl">
-          <div
-            onTransitionEnd={handleDesktopTransitionEnd}
-            className={`flex ${
-              desktopAnimate
-                ? 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]'
-                : 'transition-none'
-            }`}
-            style={{ transform: `translateX(-${desktopIndex * 100}%)` }}
-          >
-            {DESKTOP_LOOP_PAIRS.map((pair, pairIdx) => (
-              <div key={pairIdx} className="w-full shrink-0 grid grid-cols-2 gap-4">
-                {pair.map((slide) => (
-                  <div
-                    key={`${pairIdx}-${slide.id}`}
-                    className="group relative w-full aspect-[3/1] rounded-2xl overflow-hidden bg-blue-950 border border-slate-200/80 shadow-sm"
-                  >
-                    <img
-                      src={slide.image}
-                      alt={slide.title}
-                      className="w-full h-full object-fill transition-transform duration-500 group-hover:scale-[1.02]"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => handleBannerAction(slide.targetTab)}
-                      className={`absolute bottom-3 xl:bottom-4 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-md transition-all duration-200 active:scale-95 ${
-                        slide.ctaAlign === 'right' ? 'right-4 xl:right-5' : 'left-4 xl:left-5'
-                      } ${
-                        slide.ctaTheme === 'white'
-                          ? 'bg-white text-blue-700 hover:bg-blue-50'
-                          : 'bg-blue-700 text-white hover:bg-blue-800'
-                      }`}
+        {/* ---- DESKTOP: 2-UP CAROUSEL WITH MANUAL ARROWS + DOTS + SWIPE ---- */}
+        <div
+          className="hidden lg:block relative group"
+          onTouchStart={handleBannerTouchStart}
+          onTouchEnd={(e) => handleBannerTouchEnd(e, 'desktop')}
+        >
+          <div className="overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm">
+            <div
+              className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ transform: `translateX(-${desktopIndex * 100}%)` }}
+            >
+              {DESKTOP_PAIRS.map((pair, pairIdx) => (
+                <div key={pairIdx} className="w-full shrink-0 grid grid-cols-2 gap-4 bg-white p-1">
+                  {pair.map((slide) => (
+                    <div
+                      key={slide.id}
+                      className="group/card relative w-full h-[225px] xl:h-[260px] rounded-xl overflow-hidden bg-blue-950 border border-slate-200/80"
                     >
-                      <span>{slide.ctaText}</span>
-                      <ArrowRight
-                        className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
-                        strokeWidth={2.5}
+                      <img
+                        src={slide.image}
+                        alt={slide.title}
+                        className="w-full h-full object-fill transition-transform duration-500 group-hover/card:scale-[1.02]"
                       />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ))}
+
+                      <button
+                        type="button"
+                        onClick={() => handleBannerAction(slide.targetTab)}
+                        className={`absolute bottom-4 z-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-md transition-all duration-200 active:scale-95 ${
+                          slide.ctaAlign === 'right' ? 'right-5' : 'left-5'
+                        } ${
+                          slide.ctaTheme === 'white'
+                            ? 'bg-white text-blue-700 hover:bg-blue-50'
+                            : 'bg-blue-700 text-white hover:bg-blue-800'
+                        }`}
+                      >
+                        <span>{slide.ctaText}</span>
+                        <ArrowRight
+                          className="w-4 h-4 transition-transform duration-200 group-hover/card:translate-x-0.5"
+                          strokeWidth={2.5}
+                        />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
+
+          {/* Desktop Manual Scroll Arrows */}
+          <button
+            type="button"
+            onClick={() => stepDesktopBanner(-1)}
+            aria-label="Previous banners"
+            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-blue-700 shadow-md border border-slate-200/80 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-all active:scale-95"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => stepDesktopBanner(1)}
+            aria-label="Next banners"
+            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-blue-700 shadow-md border border-slate-200/80 flex items-center justify-center opacity-85 group-hover:opacity-100 transition-all active:scale-95"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* ---- MOBILE / TABLET: INFINITE FORWARD SINGLE CAROUSEL ---- */}
-        <div className="lg:hidden relative overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm bg-blue-950">
-          <div
-            onTransitionEnd={handleMobileTransitionEnd}
-            className={`flex ${
-              mobileAnimate
-                ? 'transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]'
-                : 'transition-none'
-            }`}
-            style={{ transform: `translateX(-${mobileIndex * 100}%)` }}
-          >
-            {MOBILE_LOOP_SLIDES.map((slide, idx) => (
-              <div key={`${idx}-${slide.id}`} className="relative w-full shrink-0 aspect-[3/1]">
-                <img
-                  src={slide.image}
-                  alt={slide.title}
-                  className="w-full h-full object-fill"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => handleBannerAction(slide.targetTab)}
-                  className={`absolute bottom-2 sm:bottom-3 z-10 inline-flex items-center gap-1 px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full text-[10px] sm:text-xs font-semibold shadow-md active:scale-95 transition-transform ${
-                    slide.ctaAlign === 'right' ? 'right-2.5 sm:right-4' : 'left-2.5 sm:left-4'
-                  } ${
-                    slide.ctaTheme === 'white'
-                      ? 'bg-white text-blue-700'
-                      : 'bg-blue-700 text-white'
-                  }`}
+        {/* ---- MOBILE / TABLET: SINGLE CAROUSEL WITH MANUAL ARROWS + SWIPE ---- */}
+        <div
+          className="lg:hidden relative"
+          onTouchStart={handleBannerTouchStart}
+          onTouchEnd={(e) => handleBannerTouchEnd(e, 'mobile')}
+        >
+          <div className="overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm bg-blue-950">
+            <div
+              className="flex transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ transform: `translateX(-${mobileIndex * 100}%)` }}
+            >
+              {BANNER_SLIDES.map((slide) => (
+                <div
+                  key={slide.id}
+                  className="relative w-full shrink-0 h-[150px] sm:h-[220px]"
                 >
-                  <span>{slide.ctaText}</span>
-                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" strokeWidth={2.5} />
-                </button>
-              </div>
-            ))}
+                  <img
+                    src={slide.image}
+                    alt={slide.title}
+                    className="w-full h-full object-fill"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => handleBannerAction(slide.targetTab)}
+                    className={`absolute bottom-2.5 sm:bottom-4 z-10 inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold shadow-md active:scale-95 transition-transform ${
+                      slide.ctaAlign === 'right' ? 'right-3 sm:right-4' : 'left-3 sm:left-4'
+                    } ${
+                      slide.ctaTheme === 'white'
+                        ? 'bg-white text-blue-700'
+                        : 'bg-blue-700 text-white'
+                    }`}
+                  >
+                    <span>{slide.ctaText}</span>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.5} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* Mobile Dots */}
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1">
-            {BANNER_SLIDES.map((slide, idx) => (
-              <span
-                key={slide.id}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  idx === activeMobileDot ? 'w-4 bg-white' : 'w-1.5 bg-white/50'
-                }`}
-              />
-            ))}
-          </div>
+          {/* Mobile Manual Arrows */}
+          <button
+            type="button"
+            onClick={() => stepMobileBanner(-1)}
+            aria-label="Previous slide"
+            className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center active:scale-95"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => stepMobileBanner(1)}
+            aria-label="Next slide"
+            className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md flex items-center justify-center active:scale-95"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       </section>
 
-      {/* ================= 2. KPI CARDS (1-col Mobile, 2-col Tablet, 4-col Desktop) ================= */}
+      {/* ================= 2. KPI CARDS (2x2 ON MOBILE, 4-COL ON DESKTOP) ================= */}
       <section
         ref={addSectionRef}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 opacity-0"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6 opacity-0"
       >
         {driverStats.map((stat) => {
           const Icon = stat.icon;
           return (
             <div
               key={stat.id}
-              className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm hover:border-blue-200 transition-colors flex flex-col justify-between min-w-0"
+              className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-100 shadow-sm hover:shadow-md hover:border-blue-200 transition-all flex flex-col justify-between min-w-0"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium text-slate-500 truncate">
+                <span className="text-xs sm:text-sm font-semibold text-slate-500 truncate">
                   {stat.label}
                 </span>
-                <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-                  <Icon className="w-4 h-4" strokeWidth={2} />
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2} />
                 </div>
               </div>
 
-              <div className="mt-2.5 sm:mt-3">
+              <div className="mt-3 sm:mt-4">
                 {stat.trendType === 'status' ? (
                   <div className="flex items-center gap-2">
                     <span
@@ -732,7 +776,7 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                       }`}
                     />
                     <span
-                      className={`text-xl sm:text-2xl font-semibold tracking-tight truncate ${
+                      className={`text-lg sm:text-2xl font-bold tracking-tight truncate ${
                         stat.isActiveState ? 'text-emerald-600' : 'text-amber-600'
                       }`}
                     >
@@ -740,34 +784,8 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                     </span>
                   </div>
                 ) : (
-                  <p className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight truncate">
+                  <p className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
                     {stat.value}
-                  </p>
-                )}
-
-                {stat.trendType === 'up' && (
-                  <div className="mt-1.5 flex items-center gap-1 text-xs sm:text-sm font-semibold text-emerald-600">
-                    <ArrowUp className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-                    <span>{stat.trend}</span>
-                    <span className="text-slate-400 font-normal ml-1 truncate">
-                      {stat.subLabel}
-                    </span>
-                  </div>
-                )}
-
-                {stat.trendType === 'neutral' && (
-                  <div className="mt-1.5 flex items-center gap-1 text-xs sm:text-sm font-semibold text-slate-500">
-                    <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />
-                    <span>{stat.trend}</span>
-                    <span className="text-slate-400 font-normal ml-1 truncate">
-                      {stat.subLabel}
-                    </span>
-                  </div>
-                )}
-
-                {stat.trendType === 'status' && (
-                  <p className="mt-1.5 text-xs sm:text-sm text-slate-400 truncate">
-                    {stat.subLabel}
                   </p>
                 )}
               </div>
@@ -777,14 +795,13 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
       </section>
 
       {/* ================= 3. GRAPH SECTION 1: EARNINGS OVERVIEW ================= */}
-      <section ref={addSectionRef} className="space-y-3 opacity-0">
-        {/* Heading Outside Section Card */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-0.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
+      <section ref={addSectionRef} className="space-y-4 opacity-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5" />
             </div>
-            <h2 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">
+            <h2 className="text-xl sm:text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">
               Earnings Overview
             </h2>
           </div>
@@ -793,7 +810,7 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
             <button
               type="button"
               onClick={() => setDropdownOpen((prev) => !prev)}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:border-blue-300 shadow-sm transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:border-blue-300 shadow-sm transition-colors"
             >
               <span>{timeframe}</span>
               <ChevronDown
@@ -816,9 +833,9 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                       setHoveredDistIdx(null);
                       setDropdownOpen(false);
                     }}
-                    className={`w-full text-left px-3.5 py-2 text-xs sm:text-sm transition-colors ${
+                    className={`w-full text-left px-3.5 py-2 text-sm transition-colors ${
                       timeframe === option
-                        ? 'bg-blue-50 text-blue-700 font-medium'
+                        ? 'bg-blue-50 text-blue-700 font-semibold'
                         : 'text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -830,63 +847,29 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
           </div>
         </div>
 
-        {/* Section Card: Details First, Then Graph */}
-        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-sm space-y-5">
-          {/* Details Header */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div className="space-y-1 max-w-xl">
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                Gross ad wrap earnings across verified milestones for{' '}
-                <span className="font-medium text-slate-900">{timeframe.toLowerCase()}</span>.
-              </p>
-              {eDisplay && (
-                <p className="text-xs sm:text-sm font-medium text-blue-700">
-                  Selected ({eDisplay.date}): ₹{eDisplay.earnings.toLocaleString('en-IN')}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-5 sm:gap-6 shrink-0">
+        <div className="bg-white rounded-2xl p-5 sm:p-7 border border-slate-100 shadow-sm space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-6 pb-5 border-b border-slate-100">
+            <div className="flex items-center gap-6 sm:gap-10">
               <div>
-                <p className="text-xs sm:text-sm font-normal text-slate-500">Period Total</p>
-                <p className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight mt-0.5">
+                <p className="text-sm font-medium text-slate-500">Period Total</p>
+                <p className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
                   ₹{eTotal.toLocaleString('en-IN')}
                 </p>
               </div>
-              <div className="h-9 w-px bg-slate-200" />
+              <div className="h-10 w-px bg-slate-200" />
               <div>
-                <p className="text-xs sm:text-sm font-normal text-slate-500">Highest Milestone</p>
-                <p className="text-xl sm:text-2xl font-semibold text-blue-700 tracking-tight mt-0.5">
+                <p className="text-sm font-medium text-slate-500">Highest</p>
+                <p className="text-xl sm:text-2xl font-bold text-blue-700 tracking-tight mt-0.5">
                   ₹{ePeak.toLocaleString('en-IN')}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Graph */}
           <div
             ref={earningsContainerRef}
-            className="relative w-full overflow-hidden touch-pan-y"
-            onPointerMove={(e) =>
-              setHoveredEarningsIdx(
-                getNearestPointIndex(earningsContainerRef.current, ePoints, e.clientX)
-              )
-            }
-            onPointerLeave={() => setHoveredEarningsIdx(null)}
-            onTouchStart={(e) => {
-              if (e.touches?.[0]) {
-                setHoveredEarningsIdx(
-                  getNearestPointIndex(earningsContainerRef.current, ePoints, e.touches[0].clientX)
-                );
-              }
-            }}
-            onTouchMove={(e) => {
-              if (e.touches?.[0]) {
-                setHoveredEarningsIdx(
-                  getNearestPointIndex(earningsContainerRef.current, ePoints, e.touches[0].clientX)
-                );
-              }
-            }}
+            className="relative w-full overflow-hidden touch-pan-y cursor-crosshair"
+            {...makeChartHandlers(ePoints, setHoveredEarningsIdx)}
           >
             <svg
               width={earningsWidth}
@@ -920,7 +903,7 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                       y={y + 4}
                       textAnchor="end"
                       fontSize={eCompact ? 11.5 : 12.5}
-                      className="fill-slate-500 font-normal"
+                      className="fill-slate-500"
                     >
                       {eCompact && tick >= 1000
                         ? `₹${(tick / 1000).toFixed(tick % 1000 === 0 ? 0 : 1)}k`
@@ -948,7 +931,7 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                         idx === 0 ? 'start' : idx === ePoints.length - 1 ? 'end' : 'middle'
                       }
                       fontSize={eCompact ? 11.5 : 12.5}
-                      className="fill-slate-500 font-normal"
+                      className="fill-slate-500"
                     >
                       {pt.date}
                     </text>
@@ -999,91 +982,49 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
               )}
             </svg>
 
-            {eActive && (
-              <div
-                className="hidden sm:block pointer-events-none absolute top-2 z-20 bg-slate-900 text-white rounded-xl px-3.5 py-2 shadow-lg text-xs sm:text-sm min-w-[140px]"
-                style={{
-                  left: `clamp(8px, calc(${(eActive.x / earningsWidth) * 100}% - 70px), calc(100% - 156px))`,
-                }}
-              >
-                <p className="font-normal text-slate-300">{eActive.date}</p>
-                <p className="text-sm sm:text-base font-medium text-white mt-0.5">
-                  ₹{eActive.earnings.toLocaleString('en-IN')}
-                </p>
-              </div>
-            )}
+            <GraphHoverTooltip
+              point={eActive}
+              containerWidth={earningsWidth}
+              label="earned"
+              valueText={eActive ? `₹${eActive.earnings.toLocaleString('en-IN')}` : ''}
+              dotColor="#3B82F6"
+            />
           </div>
         </div>
       </section>
 
       {/* ================= 4. GRAPH SECTION 2: NET PROFIT ================= */}
-      <section ref={addSectionRef} className="space-y-3 opacity-0">
-        {/* Heading Outside Section Card */}
-        <div className="flex items-center gap-2.5 px-0.5">
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
+      <section ref={addSectionRef} className="space-y-4 opacity-0">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <BarChart3 className="w-5 h-5" />
           </div>
-          <h2 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">
+          <h2 className="text-xl sm:text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">
             Net Profit
           </h2>
         </div>
 
-        {/* Section Card: Details First, Then Graph */}
-        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-sm space-y-5">
-          {/* Details Header */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div className="space-y-1 max-w-xl">
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                Your 90% direct take-home payout after the 10% platform maintenance fee.
+        <div className="bg-white rounded-2xl p-5 sm:p-7 border border-slate-100 shadow-sm space-y-6">
+          <div className="flex flex-wrap items-center gap-6 sm:gap-10 pb-5 border-b border-slate-100">
+            <div>
+              <p className="text-sm font-medium text-slate-500">Total Net Share</p>
+              <p className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
+                ₹{pTotal.toLocaleString('en-IN')}
               </p>
-              {pDisplay && (
-                <p className="text-xs sm:text-sm font-medium text-emerald-700">
-                  Selected ({pDisplay.date}): ₹{pDisplay.profit.toLocaleString('en-IN')}
-                </p>
-              )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-5 sm:gap-6 shrink-0">
-              <div>
-                <p className="text-xs sm:text-sm font-normal text-slate-500">Total Net Share</p>
-                <p className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight mt-0.5">
-                  ₹{pTotal.toLocaleString('en-IN')}
-                </p>
-              </div>
-              <div className="h-9 w-px bg-slate-200" />
-              <div>
-                <p className="text-xs sm:text-sm font-normal text-slate-500">Average / Entry</p>
-                <p className="text-xl sm:text-2xl font-semibold text-emerald-600 tracking-tight mt-0.5">
-                  ₹{pAvg.toLocaleString('en-IN')}
-                </p>
-              </div>
+            <div className="h-10 w-px bg-slate-200" />
+            <div>
+              <p className="text-sm font-medium text-slate-500">Average / Entry</p>
+              <p className="text-xl sm:text-2xl font-bold text-emerald-600 tracking-tight mt-0.5">
+                ₹{pAvg.toLocaleString('en-IN')}
+              </p>
             </div>
           </div>
 
-          {/* Graph */}
           <div
             ref={profitContainerRef}
-            className="relative w-full overflow-hidden touch-pan-y"
-            onPointerMove={(e) =>
-              setHoveredProfitIdx(
-                getNearestPointIndex(profitContainerRef.current, pBars, e.clientX)
-              )
-            }
-            onPointerLeave={() => setHoveredProfitIdx(null)}
-            onTouchStart={(e) => {
-              if (e.touches?.[0]) {
-                setHoveredProfitIdx(
-                  getNearestPointIndex(profitContainerRef.current, pBars, e.touches[0].clientX)
-                );
-              }
-            }}
-            onTouchMove={(e) => {
-              if (e.touches?.[0]) {
-                setHoveredProfitIdx(
-                  getNearestPointIndex(profitContainerRef.current, pBars, e.touches[0].clientX)
-                );
-              }
-            }}
+            className="relative w-full overflow-hidden touch-pan-y cursor-crosshair"
+            {...makeChartHandlers(pBars, setHoveredProfitIdx)}
           >
             <svg
               width={profitWidth}
@@ -1117,7 +1058,7 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                       y={y + 4}
                       textAnchor="end"
                       fontSize={pCompact ? 11.5 : 12.5}
-                      className="fill-slate-500 font-normal"
+                      className="fill-slate-500"
                     >
                       {pCompact && tick >= 1000
                         ? `₹${(tick / 1000).toFixed(tick % 1000 === 0 ? 0 : 1)}k`
@@ -1140,11 +1081,25 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                       rx={8}
                       fill={isActive ? '#047857' : 'url(#profitBarGrad)'}
                       opacity={hoveredProfitIdx !== null && !isActive ? 0.55 : 1}
-                      className="transition-opacity duration-150 cursor-pointer"
+                      className="transition-opacity duration-150"
                     />
                   );
                 })}
               </g>
+
+              {pActive && (
+                <line
+                  x1={pActive.x}
+                  y1={pPad.t}
+                  x2={pActive.x}
+                  y2={pPad.t + pPlotH}
+                  stroke="#059669"
+                  strokeWidth="1.5"
+                  strokeDasharray="4 4"
+                  opacity="0.55"
+                  className="pointer-events-none"
+                />
+              )}
 
               {pBars.map((bar, idx) =>
                 getVisibleXLabel(idx, pBars.length, pCompact) ? (
@@ -1154,85 +1109,57 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                     y={pH - 10}
                     textAnchor="middle"
                     fontSize={pCompact ? 11.5 : 12.5}
-                    className="fill-slate-500 font-normal"
+                    className="fill-slate-500"
                   >
                     {bar.date}
                   </text>
                 ) : null
               )}
             </svg>
+
+            <GraphHoverTooltip
+              point={pActive}
+              containerWidth={profitWidth}
+              label="net"
+              valueText={pActive ? `₹${pActive.profit.toLocaleString('en-IN')}` : ''}
+              dotColor="#10B981"
+            />
           </div>
         </div>
       </section>
 
       {/* ================= 5. GRAPH SECTION 3: DISTANCE COVERED ================= */}
-      <section ref={addSectionRef} className="space-y-3 opacity-0">
-        {/* Heading Outside Section Card */}
-        <div className="flex items-center gap-2.5 px-0.5">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-            <Route className="w-4 h-4 sm:w-5 sm:h-5" />
+      <section ref={addSectionRef} className="space-y-4 opacity-0">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <Route className="w-5 h-5" />
           </div>
-          <h2 className="text-lg sm:text-xl font-semibold text-slate-900 tracking-tight">
+          <h2 className="text-xl sm:text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">
             Distance Covered
           </h2>
         </div>
 
-        {/* Section Card: Details First, Then Graph */}
-        <div className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-sm space-y-5">
-          {/* Details Header */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-            <div className="space-y-1 max-w-xl">
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                Verified odometer kilometers driven across your active wrap routes.
+        <div className="bg-white rounded-2xl p-5 sm:p-7 border border-slate-100 shadow-sm space-y-6">
+          <div className="flex flex-wrap items-center gap-6 sm:gap-10 pb-5 border-b border-slate-100">
+            <div>
+              <p className="text-sm font-medium text-slate-500">Total Distance</p>
+              <p className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
+                {dTotal.toLocaleString('en-IN')} km
               </p>
-              {dDisplay && (
-                <p className="text-xs sm:text-sm font-medium text-indigo-700">
-                  Selected ({dDisplay.date}): {dDisplay.distance} km
-                </p>
-              )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-5 sm:gap-6 shrink-0">
-              <div>
-                <p className="text-xs sm:text-sm font-normal text-slate-500">Total Distance</p>
-                <p className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight mt-0.5">
-                  {dTotal.toLocaleString('en-IN')} km
-                </p>
-              </div>
-              <div className="h-9 w-px bg-slate-200" />
-              <div>
-                <p className="text-xs sm:text-sm font-normal text-slate-500">Peak Session</p>
-                <p className="text-xl sm:text-2xl font-semibold text-indigo-600 tracking-tight mt-0.5">
-                  {dPeak.toLocaleString('en-IN')} km
-                </p>
-              </div>
+            <div className="h-10 w-px bg-slate-200" />
+            <div>
+              <p className="text-sm font-medium text-slate-500">Peak</p>
+              <p className="text-xl sm:text-2xl font-bold text-indigo-600 tracking-tight mt-0.5">
+                {dPeak.toLocaleString('en-IN')} km
+              </p>
             </div>
           </div>
 
-          {/* Graph */}
           <div
             ref={distContainerRef}
-            className="relative w-full overflow-hidden touch-pan-y"
-            onPointerMove={(e) =>
-              setHoveredDistIdx(
-                getNearestPointIndex(distContainerRef.current, dPoints, e.clientX)
-              )
-            }
-            onPointerLeave={() => setHoveredDistIdx(null)}
-            onTouchStart={(e) => {
-              if (e.touches?.[0]) {
-                setHoveredDistIdx(
-                  getNearestPointIndex(distContainerRef.current, dPoints, e.touches[0].clientX)
-                );
-              }
-            }}
-            onTouchMove={(e) => {
-              if (e.touches?.[0]) {
-                setHoveredDistIdx(
-                  getNearestPointIndex(distContainerRef.current, dPoints, e.touches[0].clientX)
-                );
-              }
-            }}
+            className="relative w-full overflow-hidden touch-pan-y cursor-crosshair"
+            {...makeChartHandlers(dPoints, setHoveredDistIdx)}
           >
             <svg
               width={distWidth}
@@ -1259,7 +1186,7 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                       y={y + 4}
                       textAnchor="end"
                       fontSize={dCompact ? 11.5 : 12.5}
-                      className="fill-slate-500 font-normal"
+                      className="fill-slate-500"
                     >
                       {`${Math.round(tick)} km`}
                     </text>
@@ -1307,90 +1234,117 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
                       y={dH - 10}
                       textAnchor="middle"
                       fontSize={dCompact ? 11.5 : 12.5}
-                      className="fill-slate-500 font-normal"
+                      className="fill-slate-500"
                     >
                       {pt.date}
                     </text>
                   )}
                 </g>
               ))}
+
+              {dActive && (
+                <g className="pointer-events-none">
+                  <line
+                    x1={dActive.x}
+                    y1={dPad.t}
+                    x2={dActive.x}
+                    y2={dPad.t + dPlotH}
+                    stroke="#4F46E5"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 4"
+                    opacity="0.55"
+                  />
+                  <circle cx={dActive.x} cy={dActive.y} r={11} fill="#4F46E5" opacity="0.16" />
+                </g>
+              )}
             </svg>
+
+            <GraphHoverTooltip
+              point={dActive}
+              containerWidth={distWidth}
+              label="driven"
+              valueText={dActive ? `${dActive.distance} km` : ''}
+              dotColor="#6366F1"
+            />
           </div>
         </div>
       </section>
 
-      {/* ================= 4. OPEN DRIVER OVERVIEW FOOTER ================= */}
+      {/* ================= 6. DRIVER OVERVIEW FOOTER ================= */}
       <footer
         ref={addSectionRef}
-        className="mt-6 pt-8 pb-4  border-t border-slate-200/80 opacity-0"
+        className="mt-8 pt-8 pb-4 border-t border-slate-200/80 w-full min-w-0 overflow-hidden opacity-0"
       >
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-8 pb-7">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-8 lg:gap-12 pb-7">
           {/* Brand & Live Partner Identity */}
-          <div className="space-y-3 lg:max-w-md">
+          <div className="space-y-3.5 w-full lg:max-w-md min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              <span className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
                 TransitAds
               </span>
-              <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-emerald-600">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-sm sm:text-base font-semibold">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 {user?.isKycVerified !== false ? 'Verified' : 'Pending KYC'}
               </span>
             </div>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              Drive your regular city routes, keep your wrap verified weekly, and receive 90% direct payouts.
+            <p className="text-base sm:text-lg !text-slate-600 leading-relaxed break-words">
+              Drive your daily routes, upload weekly proof, and receive 90% direct UPI payouts.
             </p>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:text-base text-slate-700 pt-0.5">
-              <span className="inline-flex items-center gap-1.5 capitalize">
-                <Car className="w-4 h-4 sm:w-5 sm:h-5 text-blue-700 shrink-0" />
-                {user?.vehicleType || 'Commercial'}
-                {user?.vehicleNumber ? ` (${user.vehicleNumber})` : ''}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-base sm:text-lg text-slate-700 pt-0.5">
+              <span className="inline-flex items-center gap-2 capitalize font-medium min-w-0">
+                <Car className="w-5 h-5 text-blue-700 shrink-0" />
+                <span className="truncate">
+                  {user?.vehicleType || 'Commercial'}
+                  {user?.vehicleNumber ? ` (${user.vehicleNumber})` : ''}
+                </span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-emerald-600 font-medium">
-                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+              <span className="inline-flex items-center gap-2 text-emerald-600 font-semibold shrink-0">
+                <ShieldCheck className="w-5 h-5 shrink-0" />
                 GPS Active
               </span>
             </div>
           </div>
 
-          {/* Payout Terms & Driver Support */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-12 text-sm sm:text-base w-full lg:w-auto">
-            <div className="space-y-3">
-              <p className="font-bold uppercase tracking-wider text-slate-900 text-xs sm:text-sm">
+          {/* Payout Terms & Quick Support */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-7 sm:gap-12 text-base sm:text-lg w-full lg:w-auto min-w-0">
+            <div className="space-y-3 min-w-0">
+              <p className="font-bold uppercase tracking-wider !text-slate-900 text-sm sm:text-base">
                 Payout Terms
               </p>
               <ul className="space-y-2.5 text-slate-600">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 shrink-0" />
-                  <span>90% Driver Share</span>
+                <li className="flex items-center gap-2.5">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <span>90% Share &bull; Direct UPI</span>
                 </li>
-                <li className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-blue-700 shrink-0" />
+                <li className="flex items-center gap-2.5">
+                  <Clock className="w-5 h-5 text-blue-700 shrink-0" />
                   <span>7-Day Proof Cycle</span>
                 </li>
-                <li>Direct UPI Settlement</li>
               </ul>
             </div>
 
-            <div className="space-y-3">
-              <p className="font-bold uppercase tracking-wider text-slate-900 text-xs sm:text-sm">
+            <div className="space-y-3 min-w-0">
+              <p className="font-bold uppercase tracking-wider !text-slate-900 text-sm sm:text-base">
                 Driver Support
               </p>
               <ul className="space-y-2.5 text-slate-600">
-                <li className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 sm:w-5 sm:h-5 text-blue-700 shrink-0" />
-                  <span className="break-all">support@transitads.in</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Headphones className="w-4 h-4 sm:w-5 sm:h-5 text-blue-700 shrink-0" />
-                  <span>Mon–Sat, 9 AM – 7 PM</span>
+                <li className="flex items-center gap-2.5 min-w-0">
+                  <Mail className="w-5 h-5 text-blue-700 shrink-0" />
+                  <a
+                    href="mailto:support@transitads.in"
+                    className="break-words hover:text-blue-700 transition-colors"
+                  >
+                    support@transitads.in
+                  </a>
                 </li>
                 <li>
                   <button
                     type="button"
                     onClick={() => handleBannerAction('settings')}
-                    className="font-semibold text-blue-700 hover:underline py-0.5"
+                    className="inline-flex items-center gap-1.5 font-semibold text-blue-700 hover:text-blue-800 hover:underline py-0.5 text-left transition-colors"
                   >
-                    Profile &amp; Settings &rarr;
+                    <span>Profile &amp; Settings</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
                 </li>
               </ul>
@@ -1398,9 +1352,9 @@ const DriverOverview = ({ onNavigateTab, setActiveTab, searchQuery = '' }) => {
           </div>
         </div>
 
-        <div className="pt-5 border-t border-slate-200/70 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-sm sm:text-base text-slate-500 text-center sm:text-left">
-          <span>&copy; 2026 TransitAds Driver Marketplace. All rights reserved.</span>
-          <span className="inline-flex items-center gap-1.5">
+        <div className="pt-5 sm:pt-6 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-sm sm:text-base text-slate-500 text-center sm:text-left">
+          <span>&copy; 2026 TransitAds. All rights reserved.</span>
+          <span className="inline-flex items-center gap-2">
             <span>Built for drivers with</span>
             <Heart
               className="w-4 h-4 sm:w-5 sm:h-5 fill-red-500 text-red-500 shrink-0"

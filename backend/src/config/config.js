@@ -1,5 +1,10 @@
-import dotenv from "dotenv"
-dotenv.config()
+import path from "path";
+import { fileURLToPath } from "url";
+import dotenv from "dotenv";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
     if(!process.env.MONGO_URI) {
         throw new Error("MONGO_URI is not defined in env file");    
@@ -19,6 +24,9 @@ JWT_SECRET:process.env.JWT_SECRET,
 CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
 CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY,
 CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,
-HF_ACCESS_TOKEN: process.env.HF_ACCESS_TOKEN
+CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+CLOUDFLARE_API_KEY: process.env.CLOUDFLARE_API_KEY,
+CLOUDFLARE_EMAIL: process.env.CLOUDFLARE_EMAIL
 }
 export default config

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { gsap } from 'gsap';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, AlertCircle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import API from '../../api/axios';
 import { AppContext } from '../../context/appContext';
@@ -136,20 +136,20 @@ const Login = ({ defaultRole = 'driver' }) => {
   const copy = ROLE_COPY[role];
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] p-4 sm:p-6 lg:p-12 relative overflow-hidden">
+    <div className="min-h-screen flex items-center justify-center bg-[#F4F7FC] px-3.5 py-6 sm:p-6 lg:p-10 relative overflow-hidden">
       {/* Subtle Ambient Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-blue-100/50 blur-[120px] pointer-events-none rounded-full" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] sm:w-[700px] sm:h-[700px] bg-blue-100/50 blur-[100px] sm:blur-[120px] pointer-events-none rounded-full" />
 
       {/* Main Card: Mobile = Login Top / Text Bottom | Desktop = Text Left / Login Right */}
       <div
         ref={containerRef}
-        className="w-full max-w-4xl bg-white rounded-[2rem] shadow-xl shadow-slate-200/60 border border-slate-100 p-2.5 sm:p-4 flex flex-col-reverse lg:flex-row relative z-10 opacity-0"
+        className="w-full max-w-4xl bg-white rounded-2xl sm:rounded-[2rem] shadow-xl shadow-slate-200/60 border border-slate-100 p-2 sm:p-4 flex flex-col-reverse lg:flex-row relative z-10 opacity-0"
       >
         {/* Left Section (Desktop) / Bottom Section (Mobile) - Pure Typography */}
-        <div className="w-full lg:w-5/12 bg-slate-50 rounded-[1.5rem] p-8 sm:p-10 flex flex-col justify-center border border-slate-100 relative overflow-hidden">
+        <div className="w-full lg:w-5/12 bg-slate-50 rounded-xl sm:rounded-[1.5rem] p-6 sm:p-10 flex flex-col justify-center border border-slate-100 relative overflow-hidden">
           <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-blue-100/60 rounded-full blur-2xl pointer-events-none" />
 
-          <div className="relative z-10 space-y-5">
+          <div className="relative z-10 space-y-4 sm:space-y-5">
             <span
               ref={addToTextRefs}
               className="inline-block px-3.5 py-1 rounded-full bg-blue-100/80 text-blue-700 text-xs font-bold uppercase tracking-widest opacity-0"
@@ -159,7 +159,7 @@ const Login = ({ defaultRole = 'driver' }) => {
 
             <h2
               ref={addToTextRefs}
-              className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-[1.15] opacity-0"
+              className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-[1.15] opacity-0"
             >
               {copy.headingLine1} <br />
               <span className="text-blue-700">{copy.headingLine2}</span>
@@ -172,17 +172,27 @@ const Login = ({ defaultRole = 'driver' }) => {
               {copy.description}
             </p>
 
-            <div ref={addToTextRefs} className="pt-2 opacity-0">
+            <div ref={addToTextRefs} className="pt-1 sm:pt-2 opacity-0">
               <div className="h-1 w-12 bg-blue-700 rounded-full" />
             </div>
           </div>
         </div>
 
         {/* Right Section (Desktop) / Top Section (Mobile) - Login Form */}
-        <div className="w-full lg:w-7/12 p-6 sm:p-10 lg:p-12 flex flex-col justify-center">
+        <div className="w-full lg:w-7/12 p-5 sm:p-10 lg:p-12 flex flex-col justify-center">
           <div className="w-full max-w-sm mx-auto">
-            {/* Role Switcher */}
-            <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl mb-6">
+            {/* Top Controls: Icon-Only Back to Home + Role Switcher */}
+            <div className="flex items-center gap-2.5 sm:gap-3 mb-6">
+              <Link
+                to="/"
+                aria-label="Back to home"
+                title="Back to home"
+                className="w-10 h-10 shrink-0 inline-flex items-center justify-center bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200/80 hover:border-blue-200 rounded-xl transition-all active:scale-95 group"
+              >
+                <ArrowLeft className="w-4 h-4 sm:w-[18px] sm:h-[18px] transition-transform group-hover:-translate-x-0.5" />
+              </Link>
+
+              <div className="flex-1 grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => {
@@ -211,6 +221,7 @@ const Login = ({ defaultRole = 'driver' }) => {
               >
                 Company
               </button>
+              </div>
             </div>
 
             <div ref={formHeaderRef} className="mb-8 opacity-0">

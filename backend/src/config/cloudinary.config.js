@@ -20,4 +20,5 @@ const storage = new CloudinaryStorage({
   },
 });
 
+export { cloudinary };
 export const upload = multer({ storage: storage });
