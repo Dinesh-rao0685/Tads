@@ -14,14 +14,15 @@ const server = http.createServer(app);
 // 🔌 Socket.io सर्वर कॉन्फ़िगरेशन
 const io = new Server(server, {
     cors: {
-        origin: "*", 
-        methods: ["GET", "POST"]
+        origin: (origin, callback) => callback(null, true),
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+        credentials: true
     }
 });
 
 // 🛡️ सॉकेट ऑथेंटिकेशन (JWT का उपयोग करके)
 io.use((socket, next) => {
-    const token = socket.handshake.auth.token;
+    const token = socket.handshake.auth?.token;
     if (!token) return next(new Error("Authentication error: Token missing"));
 
     jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
@@ -33,7 +34,24 @@ io.use((socket, next) => {
 
 // 📡 लाइव कनेक्शन मॉनिटर
 io.on('connection', (socket) => {
-    console.log(`📡 User connected: ${socket.id} (User: ${socket.user._id})`);
+    const rawId = socket.user?._id || socket.user?.id;
+    const userId = rawId ? String(rawId) : null;
+    const rawRole = String(socket.user?.role || '').trim();
+    const userRole =
+        rawRole.toLowerCase() === 'company'
+            ? 'Company'
+            : rawRole.toLowerCase() === 'driver'
+            ? 'Driver'
+            : rawRole || null;
+
+    if (userId) {
+        socket.join(userId);
+    }
+    if (userRole) {
+        socket.join(`role:${userRole}`);
+    }
+
+    console.log(`📡 User connected: ${socket.id} (User: ${userId}, Role: ${userRole})`);
     
     // 🚗 ड्राइवर का पर्सनल रूम जॉइन करना
     socket.on('join_driver_room', (driverId) => {
@@ -43,13 +61,19 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('join_company_room', (companyId) => {
+        if (companyId) {
+            socket.join(companyId.toString());
+        }
+    });
+
     // 📍 ड्राइवर से लोकेशन अपडेट रिसीव करना
     socket.on('update_driver_location', (data) => {
-        // data में { driverId, lat, lng } होना चाहिए
-        console.log(`📍 Location update from ${data.driverId}: ${data.lat}, ${data.lng}`);
-        
-        // यह लोकेशन कंपनी डैशबोर्ड को ब्रॉडकास्ट करें
-        io.to(data.driverId).emit('driver_location_updated', data);
+        if (!data?.driverId) return;
+        const driverId = String(data.driverId);
+        // कंपनी डैशबोर्ड और ड्राइवर रूम को लाइव लोकेशन ब्रॉडकास्ट करें
+        io.to('role:Company').emit('driver_location_updated', data);
+        io.to(driverId).emit('driver_location_updated', data);
     });
 
     socket.on('disconnect', () => {

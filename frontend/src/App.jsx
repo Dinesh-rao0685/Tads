@@ -7,7 +7,6 @@ import Landing from './pages/Auth/landing.jsx';
 import DriverRegister from './pages/Auth/registerDriver.jsx';
 import CompanyRegister from './pages/Auth/registerCompany.jsx';
 import Login from './pages/Auth/login.jsx';
-import ThemeToggle from './components/themeToggle.jsx';
 import CompanyDashboard from './pages/Company/companyDashboard.jsx';
 import DriverDashboard from './pages/Driver/driverDashboard.jsx';
 
@@ -32,7 +31,6 @@ function App() {
           }
         }} 
       />
-      <ThemeToggle/>
       <Routes>
         
         {/* पब्लिक राउट */}
@@ -42,12 +40,24 @@ function App() {
   <Route path="/login" element={<PublicRoute>
               <Login />
             </PublicRoute>} />
+  <Route path="/driver-login" element={<PublicRoute>
+              <Login defaultRole="driver" />
+            </PublicRoute>} />
+  <Route path="/company-login" element={<PublicRoute>
+              <Login defaultRole="company" />
+            </PublicRoute>} />
   
   {/* 🎯 दो अलग-अलग रजिस्ट्रेशन रूट्स */}
   <Route path="/register/driver" element={<PublicRoute>
               <DriverRegister />
             </PublicRoute>} />
+  <Route path="/driver-register" element={<PublicRoute>
+              <DriverRegister />
+            </PublicRoute>} />
   <Route path="/register/company" element={<PublicRoute>
+              <CompanyRegister />
+            </PublicRoute>} />
+  <Route path="/company-register" element={<PublicRoute>
               <CompanyRegister />
             </PublicRoute>} />
 

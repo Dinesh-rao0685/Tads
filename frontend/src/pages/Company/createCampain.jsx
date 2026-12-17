@@ -31,7 +31,7 @@ console.log(formData)
       
       if (response.data.success) {
         toast.success('Campaign Launched Successfully! 🎉');
-        await fetchCompanyCampaigns();
+        await fetchCompanyCampaigns(true);
         setActiveTab('campaigns'); // सफल होने पर 'Manage Ads' टैब पर भेजें
       }
     } catch (error) {

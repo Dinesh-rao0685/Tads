@@ -9,7 +9,10 @@ import Company from "../model/company.model.js";
 // =========================================================================
 export async function protect(req, res, next) {
     const JWT_SECRET = config.JWT_SECRET;
-    const token = req.cookies?.token || req.headers.authorization?.split(' ')[1];
+    const bearerToken = req.headers.authorization?.startsWith('Bearer ')
+        ? req.headers.authorization.split(' ')[1]
+        : req.headers.authorization?.split(' ')[1];
+    const token = bearerToken || req.cookies?.token;
     
     if (!token) {
         return res.status(401).json({ message: "Access denied. Token not found." });
@@ -27,7 +30,7 @@ export async function protect(req, res, next) {
         console.log(decoded)
         // पूरे सर्वर के लिए req.auth को कॉमन बना दिया
         req.auth = {
-            id: decoded._id,
+            id: decoded._id || decoded.id,
             role: decoded.role
         };
         

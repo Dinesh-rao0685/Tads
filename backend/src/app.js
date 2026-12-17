@@ -11,7 +11,16 @@ import cors from "cors"
 const app = express()
 
 app.use(cors({
-  origin: "https://transitads-frontend.onrender.com",
+  origin: (origin, callback) => {
+    if (
+      !origin ||
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+      (process.env.FRONTEND_URL && origin === process.env.FRONTEND_URL)
+    ) {
+      return callback(null, true)
+    }
+    return callback(null, false)
+  },
   credentials: true
 }))
 

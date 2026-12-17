@@ -46,6 +46,22 @@ await Campaign.findByIdAndUpdate(campaignId, {
       driverId
     });
 
+    const populatedAssignment = await Assignment.findById(assignment._id)
+      .populate('driverId', 'name email phone vehicleType vehicleNumber')
+      .populate('campaignId', 'title budget companyId vehicleTypeRequired');
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(String(campaign.companyId)).emit('new_driver_application', {
+        application: populatedAssignment || assignment,
+      });
+      io.to(String(driverId)).emit('driver_jobs_updated', {
+        assignmentId: assignment._id,
+        campaignId,
+        status: assignment.status,
+      });
+    }
+
     return res.status(201).json({ 
       message: "Successfully applied for the campaign! Wait for admin/company approval.", 
       assignment,
@@ -165,6 +181,19 @@ export const updateApplicationStatus = async (req, res) => {
     // स्टेटस अपडेट करें
     assignment.status = status;
     await assignment.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(String(assignment.driverId)).emit('application_status_updated', {
+        assignmentId: assignment._id,
+        status,
+        campaignTitle: assignment.campaignId?.title || 'Campaign',
+      });
+      io.to(String(assignment.driverId)).emit('driver_jobs_updated', {
+        assignmentId: assignment._id,
+        status,
+      });
+    }
 
     return res.status(200).json({ 
       message: `Driver application successfully ${status}!`, 

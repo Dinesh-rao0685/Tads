@@ -24,9 +24,10 @@ export const registerCompany = async (req, res) => {
       role: 'company',
       token: token,
     });
-  } catch (error) {
-    res.status(500).json({ message: 'Server Error', error: error.message });
-  }
+} catch (error) {
+  console.error("registerCompany error:", error);
+  res.status(500).json({ message: "Server Error", error: error.message });
+}
 };
 
 // @desc    Login Company
@@ -169,8 +170,18 @@ if (io) {
   const driverRoomId = assignment.driverId.toString(); // ड्राइवर की मोंगो आईडी को स्ट्रिंग में बदला
   
   io.to(driverRoomId).emit('proof_status_updated', {
+    assignmentId: assignment._id,
+    proofId: proof._id,
     status: action,
+    verificationStatus: action,
+    reviewedAt: proof.reviewedAt,
     rejectionReason: action === 'rejected' ? rejectionReason : null
+  });
+  io.to(driverRoomId).emit('driver_jobs_updated', {
+    assignmentId: assignment._id,
+  });
+  io.to(driverRoomId).emit('wallet_updated', {
+    reason: `proof_${action}`,
   });
   
   console.log(`📡 Secure real-time status '${action}' sent strictly to Room/Driver ID: ${driverRoomId}`);

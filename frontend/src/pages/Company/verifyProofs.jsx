@@ -1,12 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import toast from 'react-hot-toast';
-import API from '../../api/axios'; 
-import { io } from 'socket.io-client'; // 👈 सॉकेट क्लाइंट इम्पोर्ट करें
-
-// 🔌 अपने बैकएंड का URL यहाँ डालें
-const SOCKET_BACKEND_URL = "https://transitads.onrender.com"; 
+import API from '../../api/axios';
+import { AppContext } from '../../context/appContext';
 
 const CompanyReviewPanel = () => {
+  const { socket } = useContext(AppContext);
   const [proofs, setProofs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null); 
@@ -14,49 +12,42 @@ const CompanyReviewPanel = () => {
   const [rejectionReason, setRejectionReason] = useState('');
 
   // 📋 1. शुरुआती डेटा लोड करना
-  const fetchPendingProofs = async () => {
+  const fetchPendingProofs = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const response = await API.get('/auth/company/pending-proofs'); 
       if (response.data.success) {
         setProofs(response.data.data);
       }
     } catch (error) {
       console.error(error);
-      toast.error("Failed to load pending submissions.");
+      if (!silent) toast.error("Failed to load pending submissions.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchPendingProofs();
+  }, []);
 
-    // 📡 2. रियल-टाइम सॉकेट कनेक्शन और लिसनर सेटअप
-    const socket = io(SOCKET_BACKEND_URL);
+  useEffect(() => {
+    if (!socket) return;
 
-    // ड्राइवर द्वारा सबमिट किए गए नए प्रूफ को लाइव सुनना
-    socket.on('new_proof_submitted', (newProof) => {
-      // बिना पेज रिफ्रेश किए स्टेट में सबसे ऊपर (Prepend) नया प्रूफ जोड़ना 🚀
+    const handleNewProof = (newProof) => {
       setProofs((prevProofs) => {
-        // डुप्लिकेट एंट्री रोकने के लिए चेक
-        const exists = prevProofs.some(p => p.proofId === newProof.proofId);
+        const exists = prevProofs.some((p) => p.proofId === newProof.proofId);
         if (exists) return prevProofs;
         return [newProof, ...prevProofs];
       });
-
-      // एडमिन को लाइव अलर्ट देना
-      toast('🔔 New inspection proof received in real-time!', {
-        icon: '🚀',
-        style: { borderRadius: '10px', background: '#333', color: '#fff' }
-      });
-    });
-
-    // कंपोनेंट अनमाउंट होने पर सॉकेट कनेक्शन बंद करना (Memory Leak रोकने के लिए)
-    return () => {
-      socket.disconnect();
+      fetchPendingProofs(true);
     };
-  }, []);
+
+    socket.on('new_proof_submitted', handleNewProof);
+    return () => {
+      socket.off('new_proof_submitted', handleNewProof);
+    };
+  }, [socket]);
 
   // 🎯 3. Approve / Reject एक्शन हैंडलर
   const handleVerify = async (assignmentId, proofId, action) => {
@@ -78,6 +69,7 @@ const CompanyReviewPanel = () => {
         setRejectionReason('');
       }
     } catch (error) {
+      console.error("Verification action error:", error);
       toast.error("Action failed.");
     } finally {
       setActionLoadingId(null);

@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
-import { io } from "socket.io-client";
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import axios from 'axios';
+import API from '../../api/axios';
+import { AppContext } from '../../context/appContext';
 
 // Leaflet Icon Fix
 import icon from 'leaflet/dist/images/marker-icon.png';
@@ -12,65 +12,53 @@ let DefaultIcon = L.icon({ iconUrl: icon, shadowUrl: iconShadow, iconSize: [25, 
 L.Marker.prototype.options.icon = DefaultIcon;
 
 const LiveTracking = () => {
+  const { socket } = useContext(AppContext);
   const [vehicles, setVehicles] = useState([]);
 
   useEffect(() => {
-    // 1. Load Approved Drivers
     const loadDrivers = async () => {
-        try {
-            const res = await axios.get("https://transitads.onrender.com/auth/driver/approved-drivers", {
-                headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }
-            });
-            console.log("all approved drivers", res);
-            
-            const formattedData = res.data.map(item => ({
-                id: item.driverId?._id || item.driverId, 
-                driver: item.driverId?.name || "Driver",
-                lat: 0,
-                lng: 0,
-                status: 'Idle'
-            }));
-            setVehicles(formattedData);
-        } catch (err) {
-            console.error("Failed to load drivers", err);
-        }
-    };
-    
-    loadDrivers();
-
-    const socket = io("https://transitads.onrender.com", {
-        auth: { token: localStorage.getItem("token") }
-    });
-
-    socket.on("connect", () => {
-        console.log("✅ Socket Connected! ID:", socket.id);
-    });
-
-    socket.on("connect_error", (err) => {
-        console.log("❌ Socket Connection Error:", err.message);
-    });
-
-    socket.on("driver_location_updated", (data) => {
-        console.log("Raw Socket Data:", data); 
-
-        setVehicles(prev => prev.map(v => {
-            const vId = String(v.id).trim();
-            const dId = String(data.driverId).trim();
-            if (vId === dId) {
-                console.log("✅ Match Found! Updating location...");
-                return { 
-                    ...v, 
-                    lat: data.lat, 
-                    lng: data.lng, 
-                    status: 'Moving' 
-                };
-            }
-            return v;
+      try {
+        const res = await API.get('/auth/driver/approved-drivers');
+        const formattedData = res.data.map((item) => ({
+          id: item.driverId?._id || item.driverId,
+          driver: item.driverId?.name || 'Driver',
+          lat: 0,
+          lng: 0,
+          status: 'Idle',
         }));
-    });
+        setVehicles(formattedData);
+      } catch (err) {
+        console.error('Failed to load drivers', err);
+      }
+    };
 
-    return () => socket.disconnect();
+    loadDrivers();
   }, []);
+
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleLocationUpdate = (data) => {
+      setVehicles((prev) =>
+        prev.map((v) => {
+          const vId = String(v.id).trim();
+          const dId = String(data.driverId).trim();
+          if (vId === dId) {
+            return {
+              ...v,
+              lat: data.lat,
+              lng: data.lng,
+              status: 'Moving',
+            };
+          }
+          return v;
+        })
+      );
+    };
+
+    socket.on('driver_location_updated', handleLocationUpdate);
+    return () => socket.off('driver_location_updated', handleLocationUpdate);
+  }, [socket]);
 
   return (
     // Changed main wrapper to relative z-10 so it does not spill beneath responsive side draw bars

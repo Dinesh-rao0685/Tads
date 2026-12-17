@@ -1,5 +1,6 @@
 import Assignment from '../model/assignment.model.js';
 import { BlacklistToken } from '../model/blackListedToken.model.js';
+import Campaign from '../model/campaign.model.js';
 import User from '../model/user.model.js';
 import jwt from 'jsonwebtoken';
 import Wallet from '../model/wallet.model.js';
@@ -97,16 +98,18 @@ res.status(200).json({message:"user logged out successfully"})
 
 export const getAssignedApprovedDrivers = async (req, res) => {
     try {
-        console.log("Logged in user:", req.company); // 👈 यह चेक करने के लिए कि यूजर मिल रहा है या नहीं
-        const companyId = req.company._id; 
+        const companyId = req.company._id;
+        const companyCampaigns = await Campaign.find({ companyId }).select('_id');
+        const campaignIds = companyCampaigns.map((c) => c._id);
 
-        const assignedDrivers = await Assignment.find({ 
-            status: 'approved' 
-        }).populate('driverId', 'name email ')
-        console.log(getAssignedApprovedDrivers)
+        const assignedDrivers = await Assignment.find({
+            campaignId: { $in: campaignIds },
+            status: { $in: ['approved', 'running'] }
+        }).populate('driverId', 'name email vehicleType vehicleNumber');
+
         res.status(200).json(assignedDrivers);
     } catch (error) {
-        console.error("Assignment Fetch Error:", error); // 👈 यह लाइन आपको टर्मिनल में असली वजह दिखाएगी
+        console.error("Assignment Fetch Error:", error);
         res.status(500).json({ success: false, message: error.message });
     }
 };
@@ -114,6 +117,62 @@ export const getAssignedApprovedDrivers = async (req, res) => {
 
 
 
+
+// @desc    Get full profile of logged-in Driver
+// @route   GET /auth/driver/profile
+export const getDriverProfile = async (req, res) => {
+  try {
+    const driver = await User.findById(req.user._id).select('-password');
+    if (!driver) {
+      return res.status(404).json({ success: false, message: 'Driver profile not found.' });
+    }
+    return res.status(200).json({ success: true, driver });
+  } catch (error) {
+    console.error('Get Driver Profile Error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load profile.', error: error.message });
+  }
+};
+
+// @desc    Update profile details of logged-in Driver
+// @route   PATCH /auth/driver/profile
+export const updateDriverProfile = async (req, res) => {
+  try {
+    const driverId = req.user._id;
+    const { name, phone, vehicleType, vehicleNumber, drivingLicenseUrl, rcUrl } = req.body;
+
+    const updates = {};
+    if (typeof name === 'string' && name.trim()) updates.name = name.trim();
+    if (typeof phone === 'string' && phone.trim()) updates.phone = phone.trim();
+    if (typeof vehicleType === 'string' && ['auto', 'cab', 'bus', 'truck'].includes(vehicleType.toLowerCase())) {
+      updates.vehicleType = vehicleType.toLowerCase();
+    }
+    if (typeof vehicleNumber === 'string' && vehicleNumber.trim()) {
+      const normalizedPlate = vehicleNumber.trim().toUpperCase();
+      const plateOwner = await User.findOne({ vehicleNumber: normalizedPlate, _id: { $ne: driverId } });
+      if (plateOwner) {
+        return res.status(400).json({ success: false, message: 'Vehicle number is already registered with another account.' });
+      }
+      updates.vehicleNumber = normalizedPlate;
+    }
+    if (typeof drivingLicenseUrl === 'string') updates.drivingLicenseUrl = drivingLicenseUrl.trim();
+    if (typeof rcUrl === 'string') updates.rcUrl = rcUrl.trim();
+
+    const updatedDriver = await User.findByIdAndUpdate(
+      driverId,
+      { $set: updates },
+      { new: true, runValidators: true }
+    ).select('-password');
+
+    return res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully.',
+      driver: updatedDriver,
+    });
+  } catch (error) {
+    console.error('Update Driver Profile Error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update profile.', error: error.message });
+  }
+};
 
 // यह फंक्शन आपके ड्राइवर रजिस्ट्रेशन के अंत में कॉल होना चाहिए
 export const createDriverWallet = async (driverId) => {

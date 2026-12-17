@@ -1,190 +1,399 @@
-import React, { createContext, useState, useEffect } from "react";
+import React, { createContext, useState, useEffect, useCallback, useRef } from "react";
 import API from "../api/axios";
+import { createAuthSocket } from "../api/socket";
 import toast from "react-hot-toast";
 
+import {
+  clearStoredAuth,
+  getStoredRole,
+  getStoredToken,
+  getStoredUser,
+  saveStoredAuth,
+} from "../utils/authStorage";
+
+// eslint-disable-next-line react-refresh/only-export-components
 export const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
-  // 📊 कैंपेन स्टेट्स
+  // Campaign & Application States
   const [campaigns, setCampaigns] = useState([]);
-  const [loading, setLoading] = useState(false); // कैंपेन के लिए लोडिंग
+  const [loading, setLoading] = useState(false);
 
-  // 🛺 NEW: ड्राइवर एप्लीकेशन्स स्टेट्स
   const [applications, setApplications] = useState([]);
-  const [appsLoading, setAppsLoading] = useState(false); // एप्लीकेशन्स के लिए अलग लोडिंग
-//get all active campaigns
-const [AllCampaigns, setAllCampaigns] = useState([])
-  const [allCampsLoading, setAllCampsLoading,] = useState(false);
-  console.log(AllCampaigns)
+  const [appsLoading, setAppsLoading] = useState(false);
 
-  //get driver jobs
-const [driverJobs, setdriverJobs] = useState([])
-const [driverJobsLoading, setdriverJobsLoading] = useState(false);
+  const [AllCampaigns, setAllCampaigns] = useState([]);
+  const [allCampsLoading, setAllCampsLoading] = useState(false);
 
+  const [driverJobs, setdriverJobs] = useState([]);
+  const [driverJobsLoading, setdriverJobsLoading] = useState(false);
 
-  // 🔄 Lazy Initialization (localStorage से ऑथ डेटा)
-  const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem("user");
-    return savedUser && savedUser !== "undefined" ? JSON.parse(savedUser) : null;
-  });
-  const [role, setRole] = useState(() => localStorage.getItem("role") || null);
-  const [token, setToken] = useState(() => localStorage.getItem("token") || null);
-// console.log(user,token,role)
-  // 📥 कैंपेन फ़ेच करने का फंक्शन
-  const fetchCompanyCampaigns = async () => {
-    if (!token || role !== 'company') return;
+  // Real-time Socket & Live Notifications
+  const [socket, setSocket] = useState(null);
+  const [isSocketConnected, setIsSocketConnected] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+
+  // Auth States
+  const [user, setUser] = useState(() => getStoredUser());
+  const [role, setRole] = useState(() => getStoredRole());
+  const [token, setToken] = useState(() => getStoredToken());
+
+  const pushNotification = useCallback((item) => {
+    setNotifications((prev) => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        read: false,
+        createdAt: new Date().toISOString(),
+        ...item,
+      },
+      ...prev,
+    ].slice(0, 25));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  }, []);
+
+  const markNotificationRead = useCallback((id) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    );
+  }, []);
+
+  const clearNotifications = useCallback(() => {
+    setNotifications([]);
+  }, []);
+
+  const fetchCompanyCampaigns = useCallback(async (silent = false) => {
+    if (!token || role !== "company") return;
     try {
-      setLoading(true);
-      const response = await API.get('/auth/campaign/my-campaigns');
+      if (!silent) setLoading(true);
+      const response = await API.get("/auth/campaign/my-campaigns");
       if (response.data.success) {
         setCampaigns(response.data.campaigns);
       }
     } catch (error) {
       console.error("Fetch Campaigns Error:", error);
-      if (error.response?.status !== 401) {
-        toast.error(error.response?.data?.message || "Failed to load your live campaigns.");
+      if (!silent && error.response?.status !== 401) {
+        toast.error(
+          error.response?.data?.message || "Failed to load your live campaigns.",
+        );
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, [token, role]);
 
-
-
-  //to fetch all active campaigns
-  const fetchAllCampaigns = async () => {
-    if (!token || role !== 'driver') return;
+  const fetchAllCampaigns = useCallback(async (silent = false) => {
+    if (!token || role !== "driver") return;
     try {
-      setAllCampsLoading(true);
-      const response = await API.get('/auth/campaign/marketplace');
-      // console.log(response)
+      if (!silent) setAllCampsLoading(true);
+      const response = await API.get("/auth/campaign/marketplace");
       if (response.data.success) {
         setAllCampaigns(response.data.campaigns);
       }
     } catch (error) {
       console.error("Fetch All Campaigns Error:", error);
-      if (error.response?.status !== 401) {
-        toast.error(error.response?.data?.message || "Failed to load your all live campaigns.");
+      if (!silent && error.response?.status !== 401) {
+        toast.error(
+          error.response?.data?.message || "Failed to load all live campaigns.",
+        );
       }
     } finally {
-      setAllCampsLoading(false);
+      if (!silent) setAllCampsLoading(false);
     }
-  };
+  }, [token, role]);
 
-
-//function to get driverjobs
-  const fetchDriverJobs = async () => {
-    if (!token || role !== 'driver') return;
+  const fetchDriverJobs = useCallback(async (silent = false) => {
+    if (!token || role !== "driver") return;
     try {
-      setdriverJobsLoading(true);
-      const response = await API.get('/auth/assignment/my-jobs');
+      if (!silent) setdriverJobsLoading(true);
+      const response = await API.get("/auth/assignment/my-jobs");
       if (response.data.success) {
         setdriverJobs(response.data.formattedData);
       }
     } catch (error) {
-      console.error("Fetch Campaigns Error:", error);
-      if (error.response?.status !== 401) {
-        toast.error(error.response?.data?.message || "Failed to load your live campaigns.");
+      console.error("Fetch Driver Jobs Error:", error);
+      if (!silent && error.response?.status !== 401) {
+        toast.error(
+          error.response?.data?.message || "Failed to load your live campaigns.",
+        );
       }
     } finally {
-      setdriverJobsLoading(false);
+      if (!silent) setdriverJobsLoading(false);
     }
-  };
+  }, [token, role]);
 
-
-  // 🔄 NEW: ग्लोबल ड्राइवर एप्लीकेशन्स फ़ेच करने का फंक्शन
-  const fetchDriverApplications = async () => {
-    if (!token || role !== 'company') return;
+  const fetchDriverApplications = useCallback(async (silent = false) => {
+    if (!token || role !== "company") return;
     try {
-      setAppsLoading(true);
-      const response = await API.get('/auth/assignment/applications');
+      if (!silent) setAppsLoading(true);
+      const response = await API.get("/auth/assignment/applications");
       if (response.data.success) {
         setApplications(response.data.applications);
       }
     } catch (error) {
       console.error("Fetch Apps Error:", error);
-      if (error.response?.status !== 401) {
-        toast.error(error.response?.data?.message || "Failed to fetch driver requests.");
+      if (!silent && error.response?.status !== 401) {
+        toast.error(
+          error.response?.data?.message || "Failed to fetch driver requests.",
+        );
       }
     } finally {
-      setAppsLoading(false);
+      if (!silent) setAppsLoading(false);
     }
-  };
+  }, [token, role]);
 
-  // 🔄 जब भी टोकन या रोल बदलेगा (जैसे लॉगइन या पेज रिफ्रेश), दोनों डेटा एक साथ फेच हो जाएंगे
+  // Keep latest fetchers accessible inside socket listeners without reconnecting
+  const fetchersRef = useRef({});
   useEffect(() => {
-    if (token && role === 'company') {
+    fetchersRef.current = {
+      fetchCompanyCampaigns,
+      fetchDriverApplications,
+      fetchAllCampaigns,
+      fetchDriverJobs,
+    };
+  }, [
+    fetchCompanyCampaigns,
+    fetchDriverApplications,
+    fetchAllCampaigns,
+    fetchDriverJobs,
+  ]);
+
+  // Initial Data Load on Login / Refresh
+  useEffect(() => {
+    if (token && role === "company") {
       fetchCompanyCampaigns();
-      fetchDriverApplications();// 👈 एप्लीकेशन भी ग्लोबली ऑटो-फेच होंगी
+      fetchDriverApplications();
+    } else if (token && role === "driver") {
+      fetchAllCampaigns();
+      fetchDriverJobs();
     }
-  }, [token, role]);
-  useEffect(() => {
-    if (token && role === 'driver') {
-      fetchAllCampaigns()
-      fetchDriverJobs() // 👈 एप्लीकेशन भी ग्लोबली ऑटो-फेच होंगी
-    }
-  }, [token, role]);
+  }, [
+    token,
+    role,
+    fetchCompanyCampaigns,
+    fetchDriverApplications,
+    fetchAllCampaigns,
+    fetchDriverJobs,
+  ]);
 
-  // 🔐 सेंट्रलाइज्ड लॉगिन फंक्शन
+  // Centralized Authenticated Socket.io Connection & Real-Time Handlers
+  useEffect(() => {
+    if (!token || !role) {
+      setSocket(null);
+      setIsSocketConnected(false);
+      return;
+    }
+
+    const activeSocket = createAuthSocket(token);
+    setSocket(activeSocket);
+
+    activeSocket.on("connect", () => {
+      setIsSocketConnected(true);
+      if (user?._id) {
+        if (role === "driver") {
+          activeSocket.emit("join_driver_room", String(user._id));
+          fetchersRef.current.fetchAllCampaigns?.(true);
+          fetchersRef.current.fetchDriverJobs?.(true);
+        } else if (role === "company") {
+          activeSocket.emit("join_company_room", String(user._id));
+          fetchersRef.current.fetchCompanyCampaigns?.(true);
+          fetchersRef.current.fetchDriverApplications?.(true);
+        }
+      }
+    });
+
+    activeSocket.on("disconnect", () => {
+      setIsSocketConnected(false);
+    });
+
+    activeSocket.on("connect_error", (err) => {
+      setIsSocketConnected(false);
+      console.error("WebSocket connection error:", err.message);
+    });
+
+    if (role === "driver") {
+      activeSocket.on("new_campaign_created", ({ campaign }) => {
+        if (!campaign) return;
+        setAllCampaigns((prev) => {
+          const exists = prev.some((c) => c._id === campaign._id);
+          return exists ? prev : [campaign, ...prev];
+        });
+        fetchersRef.current.fetchAllCampaigns?.(true);
+        pushNotification({
+          title: "New Campaign Available",
+          message: `${campaign.title} (${campaign.vehicleTypeRequired?.toUpperCase() || "Vehicle"} • ₹${Number(campaign.budget || 0).toLocaleString("en-IN")})`,
+          targetTab: "campaigns",
+          type: "campaign",
+        });
+        toast.success(`New campaign live: ${campaign.title}`, { duration: 5000 });
+      });
+
+      activeSocket.on("application_status_updated", (data) => {
+        fetchersRef.current.fetchDriverJobs?.(true);
+        fetchersRef.current.fetchAllCampaigns?.(true);
+        const isApproved = data?.status === "approved";
+        pushNotification({
+          title: isApproved ? "Application Approved" : "Application Updated",
+          message: `Your application for ${data?.campaignTitle || "campaign"} was ${data?.status}.`,
+          targetTab: isApproved ? "proofs" : "vehicle",
+          type: "application",
+        });
+        if (isApproved) {
+          toast.success(`Application approved for ${data?.campaignTitle || "campaign"}!`, { duration: 5000 });
+        } else {
+          toast(`Application ${data?.status} for ${data?.campaignTitle || "campaign"}`, { duration: 4500 });
+        }
+      });
+
+      activeSocket.on("proof_status_updated", (data) => {
+        fetchersRef.current.fetchDriverJobs?.(true);
+        const status = data?.verificationStatus || data?.status;
+        const isApproved = status === "approved";
+        pushNotification({
+          title: isApproved ? "Wrap Proof Approved" : "Wrap Proof Rejected",
+          message: isApproved
+            ? "Your inspection proof was verified."
+            : data?.rejectionReason || "Please re-submit clearer wrap & odometer photos.",
+          targetTab: "proofs",
+          type: "proof",
+        });
+        if (isApproved) {
+          toast.success("Congratulations! Your wrap proof has been approved.", { duration: 5000 });
+        } else if (status === "rejected") {
+          toast.error("Your proof was rejected. Check the Proofs tab for details.", { duration: 5000 });
+        }
+      });
+
+      activeSocket.on("driver_jobs_updated", () => {
+        fetchersRef.current.fetchDriverJobs?.(true);
+      });
+
+      activeSocket.on("wallet_updated", (data) => {
+        fetchersRef.current.fetchDriverJobs?.(true);
+        if (data?.referenceId) {
+          pushNotification({
+            title: "Wallet Updated",
+            message: `Withdrawal ${data.referenceId} processed. Balance: ₹${Number(data.availableBalance || 0).toLocaleString("en-IN")}`,
+            targetTab: "wallet",
+            type: "wallet",
+          });
+        }
+      });
+    }
+
+    if (role === "company") {
+      activeSocket.on("company_campaign_created", ({ campaign }) => {
+        if (!campaign) return;
+        setCampaigns((prev) => {
+          const exists = prev.some((c) => c._id === campaign._id);
+          return exists ? prev : [campaign, ...prev];
+        });
+        fetchersRef.current.fetchCompanyCampaigns?.(true);
+      });
+
+      activeSocket.on("new_driver_application", ({ application }) => {
+        if (application) {
+          setApplications((prev) => {
+            const exists = prev.some((a) => a._id === application._id);
+            return exists ? prev : [application, ...prev];
+          });
+        }
+        fetchersRef.current.fetchDriverApplications?.(true);
+        const driverLabel = application?.driverId?.name || "A driver";
+        const campLabel = application?.campaignId?.title || "your campaign";
+        pushNotification({
+          title: "New Driver Application",
+          message: `${driverLabel} applied for ${campLabel}.`,
+          targetTab: "requests",
+          type: "application",
+        });
+        toast.success(`New driver request from ${driverLabel}`, { duration: 5000 });
+      });
+
+      activeSocket.on("new_proof_submitted", (newProof) => {
+        pushNotification({
+          title: "New Inspection Proof",
+          message: `${newProof?.driverName || "Driver"} submitted proof for ${newProof?.campaignTitle || "campaign"}.`,
+          targetTab: "verifying",
+          type: "proof",
+        });
+        toast.success(
+          `New proof submitted by ${newProof?.driverName || "Driver"}!`,
+          { duration: 5000 },
+        );
+      });
+    }
+
+    return () => {
+      activeSocket.disconnect();
+    };
+  }, [token, role, user?._id, pushNotification]);
+
   const loginUser = (userData, userToken, userRole) => {
     setUser(userData);
     setToken(userToken);
     setRole(userRole);
-    localStorage.setItem("user", JSON.stringify(userData));
-    localStorage.setItem("token", userToken);
-    localStorage.setItem("role", userRole);
+    saveStoredAuth(userData, userToken, userRole);
   };
 
-// 🚪 अपडेटेड लॉगआउट फंक्शन (AppProvider.jsx के अंदर)
-const logoutUser = async () => {
-  try {
-    // 1. बैकएंड से कुकी साफ करवाएं
-    await API.post(`/auth/${role}/logout`); 
-  } catch (error) {
-    console.error("Backend cookie clear failed:", error);
-  } finally {
-    // 2. फ्रंटएंड की सारी स्टेट्स को ZERO करें
-    setUser(null);
-    setToken(null);
-    setRole(null);
-    setCampaigns([]);
-    setApplications([]);
+  const logoutUser = async () => {
+    try {
+      await API.post(`/auth/${role}/logout`);
+    } catch (error) {
+      console.error("Backend cookie clear failed:", error);
+    } finally {
+      if (socket) {
+        socket.disconnect();
+      }
+      setSocket(null);
+      setIsSocketConnected(false);
+      setNotifications([]);
+      setUser(null);
+      setToken(null);
+      setRole(null);
+      setCampaigns([]);
+      setApplications([]);
+      setAllCampaigns([]);
+      setdriverJobs([]);
 
-    // 3. लोकल स्टोरेज साफ करें
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("role");
+      clearStoredAuth();
+    }
+  };
 
-    // 4. 🚀 असली जादू: जब सब कुछ साफ हो जाए, तब लॉगिन पेज पर भेजें
-    // if (navigate) {
-    //   navigate('/login', { replace: true });
-    // }
-  }
-};
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <AppContext.Provider 
-      value={{ 
+    <AppContext.Provider
+      value={{
         user,
-        role, 
-        token, 
+        role,
+        token,
+        socket,
+        isSocketConnected,
+        notifications,
+        unreadCount,
+        markAllNotificationsRead,
+        markNotificationRead,
+        clearNotifications,
         campaigns,
-        setCampaigns, 
-        loading, 
+        setCampaigns,
+        loading,
         fetchCompanyCampaigns,
-        applications,             // 👈 अब यह पूरे ऐप में उपलब्ध है
-        setApplications,          // 👈 लिस्ट को मॉडिफाई करने के लिए
-        appsLoading,              // 👈 एप्लीकेशन्स का लोडिंग स्पिनर
+        applications,
+        setApplications,
+        appsLoading,
         fetchDriverApplications,
         fetchAllCampaigns,
         allCampsLoading,
-        AllCampaigns,  // 👈 किसी भी पेज से रीफ्रेश करने के लिए
+        AllCampaigns,
         fetchDriverJobs,
         driverJobsLoading,
         driverJobs,
-        loginUser, 
+        loginUser,
         logoutUser,
-        setUser 
+        setUser,
       }}
     >
       {children}

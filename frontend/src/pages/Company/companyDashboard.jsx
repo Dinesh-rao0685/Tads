@@ -7,9 +7,10 @@ import CompanyOverview from './companyOverview';
 import DriverApplications from './driverApplication';
 import CompanyReviewPanel from './verifyProofs';
 import LiveTracking from './liveTracking';
-import { replace, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import PosterGenerator from './posterGenerator';
 import CampaignPage from './campaignPage';
+import NotificationBell from '../../components/notificationBell.jsx';
 
 
 
@@ -205,7 +206,8 @@ const handleLogoutClick = async () => {
             <h2 className="text-sm md:text-lg font-bold capitalize">{activeTab} Dashboard</h2>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <NotificationBell onSelectTab={handleTabChange} darkVariant />
             <span className="px-2.5 py-1 bg-purple-500/10 border border-purple-500/20 text-purple-500 text-[10px] md:text-xs font-bold rounded-full uppercase tracking-wider">
               🏢 Brand
             </span>

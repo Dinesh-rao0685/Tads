@@ -23,7 +23,7 @@ export const uploadFile = async (req, res) => {
     // 4. 🎯 डेटाबेस अपडेट: proofs एरे में डेटा पुश करना
     // साथ ही .populate() का उपयोग कर रहे हैं ताकि ड्राइवर और कैंपेन का डेटा सॉकेट को भेजा जा सके
     const updatedAssignment = await Assignment.findOneAndUpdate(
-      { driverId: req.auth.id, status: 'approved' }, 
+      { driverId: req.auth.id, status: { $in: ['approved', 'running'] } }, 
       {
         $push: {
           proofs: {
@@ -54,10 +54,11 @@ export const uploadFile = async (req, res) => {
     const newProofData = {
       assignmentId: updatedAssignment._id,
       proofId: latestProof._id,
-      // आपके User और Campaign स्कीमा के हिसाब से नाम बदल सकते हैं (जैसे .name या .firstname)
-      driverName: updatedAssignment.driverId?.fullname 
-        ? `${updatedAssignment.driverId.fullname.firstname} ${updatedAssignment.driverId.fullname.lastname}` 
-        : "Driver Partner",
+      driverName:
+        updatedAssignment.driverId?.name ||
+        (updatedAssignment.driverId?.fullname
+          ? `${updatedAssignment.driverId.fullname.firstname} ${updatedAssignment.driverId.fullname.lastname}`
+          : "Driver Partner"),
       campaignTitle: updatedAssignment.campaignId?.title || "Active Campaign",
       submittedAt: latestProof.submittedAt,
       odometerValue: latestProof.odometerValue,
@@ -70,7 +71,17 @@ export const uploadFile = async (req, res) => {
     // 6. 📡 Real-time Socket.io Trigger
     const io = req.app.get('io');
     if (io) {
-      io.emit('new_proof_submitted', newProofData); // ✅ अब यह परफेक्टली काम करेगा!
+      const targetCompanyId = updatedAssignment.campaignId?.companyId
+        ? String(updatedAssignment.campaignId.companyId)
+        : null;
+      if (targetCompanyId) {
+        io.to(targetCompanyId).emit('new_proof_submitted', newProofData);
+      } else {
+        io.to('role:Company').emit('new_proof_submitted', newProofData);
+      }
+      io.to(String(req.auth.id)).emit('driver_jobs_updated', {
+        assignmentId: updatedAssignment._id,
+      });
       console.log(`📢 Real-time event emitted for Assignment: ${updatedAssignment._id}`);
     }
 
@@ -94,7 +105,7 @@ export const uploadFile = async (req, res) => {
 
 export const getCurrentStatus = async (req, res) => {
   try {
-    const assignment = await Assignment.findOne({ driverId: req.auth.id, status: 'approved' });
+    const assignment = await Assignment.findOne({ driverId: req.auth.id, status: { $in: ['approved', 'running'] } });
     
     if (!assignment || !assignment.proofs || assignment.proofs.length === 0) {
       return res.status(200).json({ success: true, verificationStatus: 'not_submitted' });

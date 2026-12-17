@@ -1,32 +1,42 @@
-import { useEffect } from 'react';
-import { io } from "socket.io-client";
+import { useEffect } from "react";
 
-const socket = io("https://transitads.onrender.com", {
-  auth: { token: localStorage.getItem("token") }
-});
-
-export const useDriverTracking = (driverId) => {
+export const useDriverTracking = (driverId, socket) => {
   useEffect(() => {
-    if (!driverId) return;
+    if (!driverId || !socket) return;
 
-    // 1. जॉइन रूम (सर्वर साइड पर 'join_driver_room' हैंडल होना चाहिए)
-    socket.emit("join_driver_room", String(driverId));
+    const joinRoom = () => {
+      socket.emit("join_driver_room", String(driverId));
+    };
+
+    if (socket.connected) {
+      joinRoom();
+    }
+    socket.on("connect", joinRoom);
+
+    if (!navigator.geolocation) {
+      return () => {
+        socket.off("connect", joinRoom);
+      };
+    }
 
     const watchId = navigator.geolocation.watchPosition(
       (position) => {
         const { latitude, longitude } = position.coords;
-        
-        // 2. डेटा भेजें
-        socket.emit("update_driver_location", {
-          driverId: String(driverId), // सुनिश्चित करें यह स्ट्रिंग है
-          lat: latitude,
-          lng: longitude
-        });
+        if (socket.connected) {
+          socket.emit("update_driver_location", {
+            driverId: String(driverId),
+            lat: latitude,
+            lng: longitude,
+          });
+        }
       },
       (err) => console.error("Tracking Error:", err),
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 },
     );
 
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, [driverId]);
+    return () => {
+      socket.off("connect", joinRoom);
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [driverId, socket]);
 };

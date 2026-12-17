@@ -48,9 +48,22 @@ export const createCampaign = async (req, res) => {
       targetArea: targetArea.trim()
     });
 
+    const populatedCampaign = await Campaign.findById(campaign._id)
+      .populate('companyId', 'companyName email phone');
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to('role:Driver').emit('new_campaign_created', {
+        campaign: populatedCampaign || campaign,
+      });
+      io.to(String(req.company._id)).emit('company_campaign_created', {
+        campaign: populatedCampaign || campaign,
+      });
+    }
+
     return res.status(201).json({ 
       message: "Campaign created successfully!", 
-      campaign,
+      campaign: populatedCampaign || campaign,
       success:true
     });
 

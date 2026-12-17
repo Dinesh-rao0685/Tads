@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useContext } from 'react';
 import API from '../../api/axios'; // withCredentials वाला आपका एक्सिओस इंस्टेंस
 import toast from 'react-hot-toast';
 import { AppContext } from '../../context/appContext';
-import { useContext } from 'react';
 
 const DriverApplications = () => {
 
@@ -19,7 +18,7 @@ const DriverApplications = () => {
       if (response.data.success) {
         toast.success(`Application ${newStatus}! 🎉`);
         // बिना पूरा पेज रीलोड किए लोकल स्टेट अपडेट करना
-        await fetchDriverApplications()
+        await fetchDriverApplications(true)
         setApplications(prev =>
           prev.map(app => (app._id === id ? { ...app, status: newStatus } : app))
         );
