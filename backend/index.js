@@ -5,6 +5,7 @@ import 'dotenv/config';
 import { Server } from "socket.io"; 
 import app from "./src/app.js";
 import connectdb from "./src/config/db.js";
+import { corsOptions } from "./src/config/cors.js";
 import User from "./src/model/user.model.js";
 import Assignment from "./src/model/assignment.model.js";
 import Campaign from "./src/model/campaign.model.js";
@@ -16,11 +17,7 @@ const server = http.createServer(app);
 
 // 🔌 Socket.io सर्वर कॉन्फ़िगरेशन
 const io = new Server(server, {
-    cors: {
-        origin: (origin, callback) => callback(null, true),
-        methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-        credentials: true
-    }
+    cors: corsOptions
 });
 
 // 🛡️ सॉकेट ऑथेंटिकेशन (JWT का उपयोग करके)

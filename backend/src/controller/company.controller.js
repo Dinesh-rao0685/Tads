@@ -5,6 +5,7 @@ import Wallet from "../model/wallet.model.js";
 import jwt from 'jsonwebtoken';
 
 import { BlacklistToken } from '../model/blackListedToken.model.js';
+import { extractBearerOrCookieToken, getAuthCookieOptions } from '../utils/cookieOptions.js';
 
 export const registerCompany = async (req, res) => {
   try {
@@ -66,10 +67,7 @@ export const registerCompany = async (req, res) => {
     const token = await company.generateToken("Company");
     if (!token) return res.status(400).json({ message: "Token not generated" });
 
-    res.cookie("token", token, {
-      httpOnly: true,
-      maxAge: 24 * 60 * 60 * 1000,
-    });
+    res.cookie("token", token, getAuthCookieOptions(req));
 
     res.status(201).json({
       _id: company._id,
@@ -101,31 +99,25 @@ export const registerCompany = async (req, res) => {
 // @desc    Login Company
 export const loginCompany = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
-    const company = await Company.findOne({ email });
+    const company = await Company.findOne({ email: normalizedEmail });
     if (!company) return res.status(401).json({ message: 'Invalid email or password' });
 
     const isMatch = await company.comparePassword(password);
     if (!isMatch) return res.status(401).json({ message: 'Invalid email or password' });
-        const token = await company.generateToken("Company")
-      console.log(token)
-     if(!token) return res.status(400).json({message:"Token not generated"})
+    const token = await company.generateToken("Company");
+    if (!token) return res.status(400).json({ message: "Token not generated" });
 
-      // On your backend (Login / Registration route)
-res.cookie("token", token, {
-  httpOnly: true,
-  secure: true,      // Must be true on Render (HTTPS)
-  sameSite: "none",  // Must be "none" for cross-origin tracking
-  maxAge: 24 * 60 * 60 * 1000 
-});
-      
+    res.cookie("token", token, getAuthCookieOptions(req));
+
     res.json({
       _id: company._id,
       companyName: company.companyName,
       email: company.email,
       role: 'company',
-      token:token,
+      token: token,
     });
   } catch (error) {
     res.status(500).json({ message: 'Server Error', error: error.message });
@@ -134,13 +126,19 @@ res.cookie("token", token, {
 
 
 //logout company
-export const logoutCompany = async(req,res)=>{
-const token = req.cookies.token || req.haders.authorization?.split(' ')[1]
-await BlacklistToken.create({ token })
+export const logoutCompany = async (req, res) => {
+  try {
+    const token = extractBearerOrCookieToken(req);
+    if (token) {
+      await BlacklistToken.create({ token }).catch(() => {});
+    }
 
-res.clearCookie(token)
-res.status(200).json({message:"user logged out successfully"})
-}
+    res.clearCookie("token", getAuthCookieOptions(req, false));
+    res.status(200).json({ message: "user logged out successfully" });
+  } catch (error) {
+    res.status(500).json({ message: 'Server Error', error: error.message });
+  }
+};
 
 
 

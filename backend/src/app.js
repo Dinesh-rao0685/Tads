@@ -8,27 +8,16 @@ import uploadRouter from "./routes/fileUpload.routes.js"
 import { subscribeNewsletter } from "./controller/subscriber.controller.js"
 import cookieParser from "cookie-parser"
 import cors from "cors"
+import { corsOptions } from "./config/cors.js"
 
 const app = express()
 
-const allowedOrigins = new Set([
-  "https://transitads-frontend.onrender.com",
-  process.env.FRONTEND_URL,
-].filter(Boolean))
+// Required behind Render's reverse proxy for secure cross-site cookies
+app.set("trust proxy", 1)
 
-app.use(cors({
-  origin: (origin, callback) => {
-    if (
-      !origin ||
-      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
-      allowedOrigins.has(origin)
-    ) {
-      return callback(null, true)
-    }
-    return callback(null, false)
-  },
-  credentials: true
-}))
+// Apply CORS and preflight handling before all routes
+app.use(cors(corsOptions))
+app.options(/.*/, cors(corsOptions))
 
 app.use(express.json())
 app.use(morgan("dev"))
