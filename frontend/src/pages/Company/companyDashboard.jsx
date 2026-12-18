@@ -273,12 +273,12 @@ const CompanyDashboard = () => {
     setMoreMenuOpen(false);
     try {
       setIsLoggingOut(true);
-      await logoutUser();
-      toast.success("Logged out successfully!");
-      navigate("/company-login");
+      await logoutUser(() => navigate("/", { replace: true }));
     } catch (error) {
       console.error("Logout error:", error);
-      toast.error("Failed to log out. Please try again.");
+      toast.error("Failed to log out. Please try again.", {
+        id: "auth-logout-error",
+      });
       setIsLoggingOut(false);
     }
   };

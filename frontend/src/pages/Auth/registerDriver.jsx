@@ -78,7 +78,6 @@ const DriverRegister = () => {
 
     try {
       await API.post('/auth/driver/register', formData);
-      toast.success('Driver Registration Successful! Please login.');
       navigate('/driver-login');
     } catch (error) {
       const errMsg = error.response?.data?.message || 'Registration failed.';

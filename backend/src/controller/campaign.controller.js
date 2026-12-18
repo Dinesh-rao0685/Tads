@@ -106,3 +106,88 @@ export const getAllActiveCampaigns = async (req, res) => {
     return res.status(500).json({ message: "Server error fetching marketplace campaigns.", error: error.message });
   }
 };
+
+// =========================================================================
+// 4. GET TOP SPENDING COMPANIES (Ranked descending by total ad spend)
+// =========================================================================
+export const getTopSpendingCompanies = async (req, res) => {
+  try {
+    const topCompanies = await Campaign.aggregate([
+      {
+        $group: {
+          _id: "$companyId",
+          totalSpent: { $sum: "$budget" },
+          activeSpend: {
+            $sum: { $cond: [{ $eq: ["$status", "active"] }, "$budget", 0] },
+          },
+          campaignCount: { $sum: 1 },
+          activeCampaignCount: {
+            $sum: { $cond: [{ $eq: ["$status", "active"] }, 1, 0] },
+          },
+          vehicleTypes: { $addToSet: "$vehicleTypeRequired" },
+          targetAreas: { $addToSet: "$targetArea" },
+          latestCampaignAt: { $max: "$createdAt" },
+          campaigns: {
+            $push: {
+              _id: "$_id",
+              title: "$title",
+              duration: "$duration",
+              vehicleTypeRequired: "$vehicleTypeRequired",
+              targetArea: "$targetArea",
+              status: "$status",
+              applicants: "$applicants",
+              createdAt: "$createdAt",
+            },
+          },
+        },
+      },
+      {
+        $lookup: {
+          from: "companies",
+          localField: "_id",
+          foreignField: "_id",
+          as: "company",
+        },
+      },
+      { $unwind: "$company" },
+      {
+        $sort: {
+          totalSpent: -1,
+          activeCampaignCount: -1,
+          latestCampaignAt: -1,
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          companyId: "$_id",
+          companyName: "$company.companyName",
+          businessType: "$company.businessType",
+          isKycVerified: "$company.isKycVerified",
+          campaignCount: 1,
+          activeCampaignCount: 1,
+          vehicleTypes: 1,
+          targetAreas: 1,
+          latestCampaignAt: 1,
+          campaigns: {
+            $filter: {
+              input: "$campaigns",
+              as: "camp",
+              cond: { $eq: ["$$camp.status", "active"] },
+            },
+          },
+        },
+      },
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      topCompanies,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Server error fetching top spending companies.",
+      error: error.message,
+    });
+  }
+};

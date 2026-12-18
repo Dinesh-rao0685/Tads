@@ -118,7 +118,6 @@ const Login = ({ defaultRole = 'driver' }) => {
       const userData = response.data;
 
       loginUser(userData, response.data.token, role);
-      toast.success('Login Successful!');
 
       if (role === 'company') {
         navigate('/company-dashboard', { replace: true });

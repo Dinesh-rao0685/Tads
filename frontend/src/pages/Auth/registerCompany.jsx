@@ -104,7 +104,6 @@ const CompanyRegister = () => {
 
     try {
       await API.post('/auth/company/register', payload);
-      toast.success('Company Registration Successful! Please login.');
       navigate('/company-login');
     } catch (error) {
       const errMsg = error.response?.data?.message || 'Registration failed.';

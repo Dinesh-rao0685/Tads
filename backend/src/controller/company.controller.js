@@ -8,17 +8,69 @@ import { BlacklistToken } from '../model/blackListedToken.model.js';
 
 export const registerCompany = async (req, res) => {
   try {
-    const { companyName, email, password, phone, gstin, businessType } = req.body;
+    const { companyName, email, password, phone, gstin, businessType } = req.body || {};
 
-    const companyExists = await Company.findOne({ email });
-    if (companyExists) return res.status(400).json({ message: 'Company already exists with this email' });
+    const normalizedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const normalizedPassword = typeof password === 'string' ? password : '';
+    const normalizedPhone = typeof phone === 'string' || typeof phone === 'number' ? String(phone).trim() : '';
+    const normalizedBusinessType = typeof businessType === 'string' ? businessType.trim() : '';
+    const normalizedGstin = typeof gstin === 'string' ? gstin.trim().toUpperCase() : '';
 
-    const company = await Company.create({ companyName, email, password, phone, gstin, businessType });
-      const token = await company.generateToken("Company")
-      console.log(token)
-     if(!token) return res.status(400).json({message:"Token not generated"})
+    if (!normalizedCompanyName || !normalizedEmail || !normalizedPassword || !normalizedPhone || !normalizedBusinessType) {
+      return res.status(400).json({ message: 'Please fill in all required company details.' });
+    }
 
-      res.cookie("token",token)
+    const companyExists = await Company.findOne({ email: normalizedEmail });
+    if (companyExists) {
+      return res.status(400).json({ message: 'Company already exists with this email' });
+    }
+
+    if (normalizedGstin) {
+      const gstinExists = await Company.findOne({ gstin: normalizedGstin });
+      if (gstinExists) {
+        return res.status(400).json({ message: 'A company with this GSTIN is already registered' });
+      }
+    }
+
+    const payload = {
+      companyName: normalizedCompanyName,
+      email: normalizedEmail,
+      password: normalizedPassword,
+      phone: normalizedPhone,
+      businessType: normalizedBusinessType,
+    };
+    if (normalizedGstin) {
+      payload.gstin = normalizedGstin;
+    }
+
+    let company;
+    try {
+      company = await Company.create(payload);
+    } catch (createErr) {
+      // Recover automatically if a legacy non-sparse gstin_1 index blocks registration without GSTIN
+      const isNullGstinIndexConflict =
+        createErr?.code === 11000 &&
+        !normalizedGstin &&
+        (createErr?.keyPattern?.gstin || String(createErr?.message || '').includes('gstin_1'));
+
+      if (isNullGstinIndexConflict) {
+        await Company.collection.dropIndex('gstin_1').catch(() => {});
+        await Company.syncIndexes().catch(() => {});
+        company = await Company.create(payload);
+      } else {
+        throw createErr;
+      }
+    }
+
+    const token = await company.generateToken("Company");
+    if (!token) return res.status(400).json({ message: "Token not generated" });
+
+    res.cookie("token", token, {
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
     res.status(201).json({
       _id: company._id,
       companyName: company.companyName,
@@ -26,10 +78,24 @@ export const registerCompany = async (req, res) => {
       role: 'company',
       token: token,
     });
-} catch (error) {
-  console.error("registerCompany error:", error);
-  res.status(500).json({ message: "Server Error", error: error.message });
-}
+  } catch (error) {
+    console.error("registerCompany error:", error);
+
+    if (error?.code === 11000) {
+      const dupField = Object.keys(error.keyPattern || {})[0];
+      if (dupField === 'gstin' || String(error.message || '').includes('gstin')) {
+        return res.status(400).json({ message: 'A company with this GSTIN is already registered' });
+      }
+      return res.status(400).json({ message: 'Company already exists with this email' });
+    }
+
+    if (error?.name === 'ValidationError') {
+      const firstErr = Object.values(error.errors || {})[0]?.message;
+      return res.status(400).json({ message: firstErr || 'Invalid registration details' });
+    }
+
+    res.status(500).json({ message: "Server Error", error: error.message });
+  }
 };
 
 // @desc    Login Company

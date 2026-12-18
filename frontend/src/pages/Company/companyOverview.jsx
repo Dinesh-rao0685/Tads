@@ -794,15 +794,21 @@ const CompanyOverview = ({ setActiveTab, searchQuery = "" }) => {
             <button
               type="button"
               onClick={() => setActiveTab("requests")}
-              className="p-3.5 rounded-xl bg-amber-50/80 hover:bg-amber-100/80 border border-amber-200/70 flex items-center justify-between transition-colors"
+              className="p-3.5 rounded-xl bg-teal-50/80 hover:bg-teal-100/80 border border-teal-200/70 flex items-center justify-between transition-colors"
             >
               <div className="flex items-center gap-2.5">
-                <Users className="w-4 h-4 text-amber-700" />
-                <span className="text-sm font-semibold text-amber-900">
+                <Users className="w-4 h-4 text-teal-700" />
+                <span className="text-sm font-semibold text-teal-900">
                   Driver Requests
                 </span>
               </div>
-              <span className="text-base font-bold text-amber-900">
+              <span
+                className={`inline-flex items-center justify-center min-w-[1.75rem] h-6 px-2 rounded-full text-xs font-bold ${
+                  pendingApplications.length > 0
+                    ? "bg-teal-700 text-white shadow-xs"
+                    : "bg-white text-teal-800 border border-teal-200/80"
+                }`}
+              >
                 {pendingApplications.length}
               </span>
             </button>

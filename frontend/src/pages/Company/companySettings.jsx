@@ -13,6 +13,8 @@ import {
   LogOut,
   ArrowRight,
   Radio,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import API from "../../api/axios";
 import { AppContext } from "../../context/appContext";
@@ -24,6 +26,8 @@ const CompanySettings = ({ onNavigateTab, onLogout }) => {
     campaigns = [],
     applications = [],
     isSocketConnected = false,
+    notificationSoundEnabled = true,
+    toggleNotificationSound,
   } = useContext(AppContext);
 
   const [profile, setProfile] = useState(user || {});
@@ -289,6 +293,49 @@ const CompanySettings = ({ onNavigateTab, onLogout }) => {
             </div>
 
             <div className="space-y-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notificationSoundEnabled}
+                onClick={toggleNotificationSound}
+                className="w-full flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 hover:bg-slate-100/70 border border-slate-100 transition-colors text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                      notificationSoundEnabled
+                        ? "bg-teal-50 text-teal-700"
+                        : "bg-slate-200/70 text-slate-500"
+                    }`}
+                  >
+                    {notificationSoundEnabled ? (
+                      <Volume2 className="w-4 h-4" />
+                    ) : (
+                      <VolumeX className="w-4 h-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm sm:text-base font-semibold text-slate-900">
+                      Notification Sound
+                    </p>
+                    <p className="text-xs sm:text-sm text-slate-500">
+                      {notificationSoundEnabled
+                        ? "Soft chime enabled for alerts"
+                        : "Muted for incoming alerts"}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                    notificationSoundEnabled
+                      ? "bg-teal-700 justify-end"
+                      : "bg-slate-300 justify-start"
+                  }`}
+                >
+                  <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+                </span>
+              </button>
+
               {[
                 {
                   key: "requestAlerts",

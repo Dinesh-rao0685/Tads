@@ -44,16 +44,16 @@ const HeroSection = () => {
   }, []);
 
   return (
-    <section id="home" ref={sectionRef} className="relative pt-24 pb-10 lg:pt-24 lg:pb-10 bg-[#F8FAFC] overflow-hidden">
+    <section id="home" ref={sectionRef} className="relative pt-20 pb-5 sm:pb-8 lg:pt-20 lg:pb-8 bg-[#F8FAFC] overflow-hidden">
 
       {/* Decorative background glow for depth */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-5xl h-full bg-blue-50/50 blur-3xl pointer-events-none rounded-full" />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-8 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-7 sm:gap-10 lg:gap-8 items-center">
 
           {/* Left Column: Typography & CTAs */}
-          <div className="flex flex-col space-y-6 lg:pr-8">
+          <div className="flex flex-col space-y-4 sm:space-y-6 lg:pr-8">
             <h1 className="hero-element text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.1]">
               India&apos;s #1 <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-700 to-blue-500">
@@ -65,17 +65,17 @@ const HeroSection = () => {
               Transform everyday vehicles into high-impact moving billboards. Track your campaigns in real-time and let drivers earn steady passive income on their daily routes.
             </p>
 
-            <div className="hero-element flex flex-col sm:flex-row gap-4 pt-4">
+            <div className="hero-element flex flex-col sm:flex-row gap-3 sm:gap-4 pt-2 sm:pt-4">
               <button
                 onClick={() => navigate('/register/company')}
-                className="flex items-center justify-center gap-2 px-8 py-3.5 bg-blue-700 hover:bg-blue-800 text-white font-semibold text-lg rounded-xl shadow-md hover:shadow-lg transition-all active:scale-95 group"
+                className="flex items-center justify-center gap-2 px-8 py-2 bg-blue-700 hover:bg-blue-800 text-white font-semibold text-lg rounded-xl shadow-md hover:shadow-lg transition-all active:scale-95 group"
               >
                 Launch Campaign
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
               </button>
               <button
                 onClick={() => navigate('/register/driver')}
-                className="flex items-center justify-center px-8 py-3.5 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-lg rounded-xl shadow-sm transition-all active:scale-95"
+                className="flex items-center justify-center px-8 py-2 bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-lg rounded-xl shadow-sm transition-all active:scale-95"
               >
                 Earn as a Driver
               </button>

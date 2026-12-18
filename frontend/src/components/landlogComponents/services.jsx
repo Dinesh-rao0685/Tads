@@ -72,15 +72,15 @@ const ServicesSection = () => {
   }, []);
 
   return (
-    <section ref={sectionRef} className="py-12 bg-[#F8FAFC] relative">
+    <section id="services" ref={sectionRef} className="scroll-mt-20 pt-5 pb-10 sm:py-10 bg-[#F8FAFC] relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* Section Header */}
-        <div className="text-start mb-8">
-          <h2 className="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight">
+        <div className="text-start mb-5 sm:mb-8">
+          <h2 className="text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">
             Our Transit Services
           </h2>
-          <p className="mt-4 text-slate-600 max-w-2xl text-lg">
+          <p className="mt-2.5 sm:mt-4 text-slate-600 max-w-2xl text-base sm:text-lg">
             Choose the perfect medium to broadcast your brand across the city.
           </p>
         </div>
@@ -90,12 +90,12 @@ const ServicesSection = () => {
           grid-cols-1 ensures 4 stacked grids on mobile.
           md:grid-cols-2 creates the 2x2 grid on desktop.
         */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
           {servicesData.map((service) => (
             <div
               key={service.id}
               ref={addToCardsRef}
-              className="bg-slate-50 rounded-2xl p-6 sm:p-8 flex items-center justify-between border border-slate-100 shadow-sm hover:shadow-md transition-shadow group overflow-hidden opacity-0"
+              className="bg-slate-50 rounded-2xl  p-6 sm:p-8 flex items-center justify-between border border-slate-100 shadow-sm hover:shadow-md transition-shadow group overflow-hidden opacity-0"
             >
               {/* Left Side: Typography */}
               <div className="pr-4 z-10">

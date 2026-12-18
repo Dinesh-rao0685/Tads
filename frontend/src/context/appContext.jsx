@@ -10,6 +10,11 @@ import {
   getStoredUser,
   saveStoredAuth,
 } from "../utils/authStorage";
+import {
+  getStoredNotificationSoundEnabled,
+  playNotificationSound,
+  setStoredNotificationSoundEnabled,
+} from "../utils/notificationSound";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const AppContext = createContext();
@@ -28,17 +33,46 @@ export const AppProvider = ({ children }) => {
   const [driverJobs, setdriverJobs] = useState([]);
   const [driverJobsLoading, setdriverJobsLoading] = useState(false);
 
+  const [topCompanies, setTopCompanies] = useState([]);
+  const [topCompaniesLoading, setTopCompaniesLoading] = useState(false);
+
   // Real-time Socket & Live Notifications
   const [socket, setSocket] = useState(null);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [notificationSoundEnabled, setNotificationSoundEnabledState] = useState(
+    () => getStoredNotificationSoundEnabled(),
+  );
+  const notificationSoundEnabledRef = useRef(notificationSoundEnabled);
 
   // Auth States
   const [user, setUser] = useState(() => getStoredUser());
   const [role, setRole] = useState(() => getStoredRole());
   const [token, setToken] = useState(() => getStoredToken());
 
+  const setNotificationSoundEnabled = useCallback((nextValue) => {
+    const resolved =
+      typeof nextValue === "function"
+        ? nextValue(notificationSoundEnabledRef.current)
+        : Boolean(nextValue);
+
+    notificationSoundEnabledRef.current = resolved;
+    setStoredNotificationSoundEnabled(resolved);
+    setNotificationSoundEnabledState(resolved);
+
+    if (resolved) {
+      playNotificationSound({ force: true, bypassCooldown: true });
+    }
+  }, []);
+
+  const toggleNotificationSound = useCallback(() => {
+    setNotificationSoundEnabled((prev) => !prev);
+  }, [setNotificationSoundEnabled]);
+
   const pushNotification = useCallback((item) => {
+    if (notificationSoundEnabledRef.current) {
+      playNotificationSound();
+    }
     setNotifications((prev) => [
       {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -124,6 +158,26 @@ export const AppProvider = ({ children }) => {
     }
   }, [token, role]);
 
+  const fetchTopCompanies = useCallback(async (silent = false) => {
+    if (!token || role !== "driver") return;
+    try {
+      if (!silent) setTopCompaniesLoading(true);
+      const response = await API.get("/auth/campaign/top-spenders");
+      if (response.data.success) {
+        setTopCompanies(response.data.topCompanies || []);
+      }
+    } catch (error) {
+      console.error("Fetch Top Companies Error:", error);
+      if (!silent && error.response?.status !== 401) {
+        toast.error(
+          error.response?.data?.message || "Failed to load top spending companies.",
+        );
+      }
+    } finally {
+      if (!silent) setTopCompaniesLoading(false);
+    }
+  }, [token, role]);
+
   const fetchDriverApplications = useCallback(async (silent = false) => {
     if (!token || role !== "company") return;
     try {
@@ -152,12 +206,14 @@ export const AppProvider = ({ children }) => {
       fetchDriverApplications,
       fetchAllCampaigns,
       fetchDriverJobs,
+      fetchTopCompanies,
     };
   }, [
     fetchCompanyCampaigns,
     fetchDriverApplications,
     fetchAllCampaigns,
     fetchDriverJobs,
+    fetchTopCompanies,
   ]);
 
   // Initial Data Load on Login / Refresh
@@ -168,6 +224,7 @@ export const AppProvider = ({ children }) => {
     } else if (token && role === "driver") {
       fetchAllCampaigns();
       fetchDriverJobs();
+      fetchTopCompanies();
     }
   }, [
     token,
@@ -176,6 +233,7 @@ export const AppProvider = ({ children }) => {
     fetchDriverApplications,
     fetchAllCampaigns,
     fetchDriverJobs,
+    fetchTopCompanies,
   ]);
 
   // Centralized Authenticated Socket.io Connection & Real-Time Handlers
@@ -196,6 +254,7 @@ export const AppProvider = ({ children }) => {
           activeSocket.emit("join_driver_room", String(user._id));
           fetchersRef.current.fetchAllCampaigns?.(true);
           fetchersRef.current.fetchDriverJobs?.(true);
+          fetchersRef.current.fetchTopCompanies?.(true);
         } else if (role === "company") {
           activeSocket.emit("join_company_room", String(user._id));
           fetchersRef.current.fetchCompanyCampaigns?.(true);
@@ -221,13 +280,14 @@ export const AppProvider = ({ children }) => {
           return exists ? prev : [campaign, ...prev];
         });
         fetchersRef.current.fetchAllCampaigns?.(true);
+        fetchersRef.current.fetchTopCompanies?.(true);
         pushNotification({
           title: "New Campaign Available",
           message: `${campaign.title} (${campaign.vehicleTypeRequired?.toUpperCase() || "Vehicle"} • ₹${Number(campaign.budget || 0).toLocaleString("en-IN")})`,
           targetTab: "campaigns",
           type: "campaign",
         });
-        toast.success(`New campaign live: ${campaign.title}`, { duration: 5000 });
+        toast.success(`New campaign live: ${campaign.title}`, { duration: 2600 });
       });
 
       activeSocket.on("application_status_updated", (data) => {
@@ -241,9 +301,9 @@ export const AppProvider = ({ children }) => {
           type: "application",
         });
         if (isApproved) {
-          toast.success(`Application approved for ${data?.campaignTitle || "campaign"}!`, { duration: 5000 });
+          toast.success(`Application approved for ${data?.campaignTitle || "campaign"}!`, { duration: 2600 });
         } else {
-          toast(`Application ${data?.status} for ${data?.campaignTitle || "campaign"}`, { duration: 4500 });
+          toast(`Application ${data?.status} for ${data?.campaignTitle || "campaign"}`, { duration: 2600 });
         }
       });
 
@@ -260,9 +320,9 @@ export const AppProvider = ({ children }) => {
           type: "proof",
         });
         if (isApproved) {
-          toast.success("Congratulations! Your wrap proof has been approved.", { duration: 5000 });
+          toast.success("Congratulations! Your wrap proof has been approved.", { duration: 2600 });
         } else if (status === "rejected") {
-          toast.error("Your proof was rejected. Check the Proofs tab for details.", { duration: 5000 });
+          toast.error("Your proof was rejected. Check the Proofs tab for details.", { duration: 2600 });
         }
       });
 
@@ -309,7 +369,7 @@ export const AppProvider = ({ children }) => {
           targetTab: "requests",
           type: "application",
         });
-        toast.success(`New driver request from ${driverLabel}`, { duration: 5000 });
+        toast.success(`New driver request from ${driverLabel}`, { duration: 2600 });
       });
 
       activeSocket.on("new_proof_submitted", (newProof) => {
@@ -321,7 +381,7 @@ export const AppProvider = ({ children }) => {
         });
         toast.success(
           `New proof submitted by ${newProof?.driverName || "Driver"}!`,
-          { duration: 5000 },
+          { duration: 2600 },
         );
       });
     }
@@ -338,7 +398,7 @@ export const AppProvider = ({ children }) => {
     saveStoredAuth(userData, userToken, userRole);
   };
 
-  const logoutUser = async () => {
+  const logoutUser = async (onCleared) => {
     try {
       await API.post(`/auth/${role}/logout`);
     } catch (error) {
@@ -357,8 +417,12 @@ export const AppProvider = ({ children }) => {
       setApplications([]);
       setAllCampaigns([]);
       setdriverJobs([]);
+      setTopCompanies([]);
 
       clearStoredAuth();
+      if (typeof onCleared === "function") {
+        onCleared();
+      }
     }
   };
 
@@ -374,6 +438,10 @@ export const AppProvider = ({ children }) => {
         isSocketConnected,
         notifications,
         unreadCount,
+        notificationSoundEnabled,
+        setNotificationSoundEnabled,
+        toggleNotificationSound,
+        playNotificationSound,
         markAllNotificationsRead,
         markNotificationRead,
         clearNotifications,
@@ -391,6 +459,9 @@ export const AppProvider = ({ children }) => {
         fetchDriverJobs,
         driverJobsLoading,
         driverJobs,
+        fetchTopCompanies,
+        topCompaniesLoading,
+        topCompanies,
         loginUser,
         logoutUser,
         setUser,

@@ -39,7 +39,10 @@ const getWrapStatusMeta = (status = "") => {
     return {
       group: "pending",
       label: s === "applied" ? "Applied" : "Pending Approval",
-      badge: "bg-amber-50 text-amber-700 border-amber-200",
+      badge:
+        s === "applied"
+          ? "bg-blue-50 text-blue-700 border-blue-200"
+          : "bg-amber-50 text-amber-700 border-amber-200",
     };
   }
   if (s === "rejected") {

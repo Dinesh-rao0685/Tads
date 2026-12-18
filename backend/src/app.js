@@ -5,6 +5,7 @@ import companyRouter from "./routes/company.routes.js"
 import campaignRouter from "./routes/campaign.routes.js"
 import assignmentRouter from "./routes/assignment.routes.js"
 import uploadRouter from "./routes/fileUpload.routes.js"
+import { subscribeNewsletter } from "./controller/subscriber.controller.js"
 import cookieParser from "cookie-parser"
 import cors from "cors"
 
@@ -44,5 +45,6 @@ app.use("/auth/company", companyRouter)
 app.use("/auth/campaign", campaignRouter) // Changed from "/auth/campaign/"
 app.use("/auth/assignment", assignmentRouter)
 app.use("/auth/fileUpload", uploadRouter)
+app.post("/api/subscribe", subscribeNewsletter)
 
 export default app // Fixed typo here (ap -> app)

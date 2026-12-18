@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import {Toaster} from "react-hot-toast"
+import { Toaster } from "react-hot-toast";
+import TransitToast from "./components/TransitToast.jsx";
 import ProtectedRoute from './components/protectedRoute.jsx';
 import PublicRoute from './components/publicRoute.jsx';
 import Landing from './pages/Auth/landing.jsx';
@@ -13,24 +14,16 @@ import DriverDashboard from './pages/Driver/driverDashboard.jsx';
 function App() {
   return (
        <Router>
-        <Toaster 
-        position="top-center" 
-        toastOptions={{
-          style: {
-            background: 'var(--bg-card)',
-            color: 'var(--text-main)',
-            border: '1px solid var(--border-color)',
-            backdropFilter: 'blur(16px)',
-            borderRadius: '12px',
-          },
-          success: {
-            iconTheme: { primary: '#10B981', secondary: '#fff' },
-          },
-          error: {
-            iconTheme: { primary: '#EF4444', secondary: '#fff' },
-          }
-        }} 
-      />
+        <Toaster
+          position="top-right"
+          gutter={10}
+          toastOptions={{
+            duration: 2400,
+            removeDelay: 200,
+          }}
+        >
+          {(t) => <TransitToast t={t} />}
+        </Toaster>
       <Routes>
         
         {/* पब्लिक राउट */}

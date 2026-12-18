@@ -19,12 +19,20 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import API from "../../api/axios";
 import { AppContext } from "../../context/appContext";
 
 const DriverSettings = ({ onNavigateTab, onLogout }) => {
-  const { user, setUser, driverJobs = [] } = useContext(AppContext);
+  const {
+    user,
+    setUser,
+    driverJobs = [],
+    notificationSoundEnabled = true,
+    toggleNotificationSound,
+  } = useContext(AppContext);
 
   const [profile, setProfile] = useState(user || {});
   const [loading, setLoading] = useState(true);
@@ -569,6 +577,51 @@ const DriverSettings = ({ onNavigateTab, onLogout }) => {
               </div>
 
               <div className="space-y-2.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notificationSoundEnabled}
+                  onClick={toggleNotificationSound}
+                  className="w-full p-3 rounded-xl bg-slate-50 hover:bg-slate-100/80 border border-slate-100 flex items-center justify-between gap-3 text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                        notificationSoundEnabled
+                          ? "bg-blue-50 text-blue-700"
+                          : "bg-slate-200/70 text-slate-500"
+                      }`}
+                    >
+                      {notificationSoundEnabled ? (
+                        <Volume2 className="w-4 h-4" />
+                      ) : (
+                        <VolumeX className="w-4 h-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-semibold text-slate-900">
+                        Notification Sound
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {notificationSoundEnabled
+                          ? "Soft chime enabled for alerts & popups"
+                          : "Muted for incoming alerts"}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+                      notificationSoundEnabled ? "bg-blue-700" : "bg-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                        notificationSoundEnabled ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </span>
+                </button>
+
                 <label className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 cursor-pointer">
                   <div className="min-w-0">
                     <p className="text-xs sm:text-sm font-semibold text-slate-900">

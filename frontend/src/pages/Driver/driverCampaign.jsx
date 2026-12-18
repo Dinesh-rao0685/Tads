@@ -10,6 +10,7 @@ import {
   ArrowRight,
   RefreshCw,
   Car,
+  Building2,
 } from "lucide-react";
 import { AppContext } from "../../context/appContext";
 import API from "../../api/axios";
@@ -43,9 +44,13 @@ const BrowseCampaigns = ({ searchQuery = "" }) => {
       filter === "all" ||
       ad.vehicleTypeRequired?.toLowerCase() === filter.toLowerCase();
 
+    const companyName =
+      ad.companyId?.companyName || ad.companyName || "";
+
     const matchesSearch =
       !normalizedQuery ||
       ad.title?.toLowerCase().includes(normalizedQuery) ||
+      companyName.toLowerCase().includes(normalizedQuery) ||
       ad.description?.toLowerCase().includes(normalizedQuery) ||
       ad.targetArea?.toLowerCase().includes(normalizedQuery) ||
       ad.vehicleTypeRequired?.toLowerCase().includes(normalizedQuery);
@@ -188,53 +193,69 @@ const BrowseCampaigns = ({ searchQuery = "" }) => {
           className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5"
         >
           {filteredAds.map((ad) => {
-            const isAlreadyApplied = ad.applicants?.includes(user?._id);
+            const isAlreadyApplied = ad.applicants?.some(
+              (id) => String(id) === String(user?._id),
+            );
+            const companyName =
+              ad.companyId?.companyName || ad.companyName || "Verified Brand";
+            const durationText =
+              typeof ad.duration === "number"
+                ? `${ad.duration} ${ad.duration === 1 ? "day" : "days"}`
+                : ad.duration || "30 days";
 
             return (
               <div
                 key={ad._id}
-                className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:border-blue-200 transition-all flex flex-col justify-between group"
+                className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:shadow-md hover:border-blue-300/80 transition-all duration-200 flex flex-col justify-between group min-w-0"
               >
-                <div className="space-y-3.5">
+                <div className="space-y-3.5 min-w-0">
                   {/* Card Top Row */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-blue-50 text-blue-700 border border-blue-100/80 flex items-center justify-center shrink-0">
                         <Car className="w-5 h-5" strokeWidth={2} />
                       </div>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <h4 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-blue-700 transition-colors line-clamp-1">
                           {ad.title}
                         </h4>
-                        {ad.targetArea && (
-                          <p className="flex items-center gap-1 text-xs text-slate-500 mt-0.5 truncate">
-                            <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                            <span className="truncate">{ad.targetArea}</span>
-                          </p>
-                        )}
+                        <p className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-blue-700 mt-0.5 min-w-0">
+                          <Building2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{companyName}</span>
+                        </p>
                       </div>
                     </div>
 
-                    <span className="px-2.5 py-1 shrink-0 bg-blue-50 text-blue-700 text-[11px] font-bold rounded-full uppercase tracking-wide">
+                    <span className="px-2.5 py-1 shrink-0 bg-blue-50 text-blue-700 border border-blue-100 text-[11px] font-bold rounded-full uppercase tracking-wide">
                       {ad.vehicleTypeRequired}
                     </span>
                   </div>
 
+                  {/* Route / Area Tag */}
+                  {ad.targetArea && (
+                    <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-50/90 border border-slate-100 rounded-xl px-3 py-2 min-w-0">
+                      <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span className="truncate font-medium">
+                        {ad.targetArea}
+                      </span>
+                    </div>
+                  )}
+
                   {/* Description */}
-                  <p className="text-xs sm:text-sm text-slate-500 leading-relaxed line-clamp-2">
+                  <p className="text-xs sm:text-sm text-slate-500 leading-relaxed line-clamp-2 min-h-[2.4rem]">
                     {ad.description ||
                       "No description provided for this wrap campaign."}
                   </p>
 
                   {/* Metrics Tiles */}
-                  <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+                    <div className="bg-slate-50/90 border border-slate-100 rounded-xl p-2.5 sm:p-3 min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
                         Campaign Budget
                       </p>
-                      <p className="flex items-center gap-1 text-sm font-bold text-slate-900 mt-0.5">
+                      <p className="flex items-center gap-1 text-sm sm:text-base font-bold text-slate-900 mt-0.5 truncate">
                         <IndianRupee className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>
+                        <span className="truncate">
                           {ad.budget
                             ? Number(ad.budget).toLocaleString("en-IN")
                             : ad.payout || "N/A"}
@@ -242,17 +263,13 @@ const BrowseCampaigns = ({ searchQuery = "" }) => {
                       </p>
                     </div>
 
-                    <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="bg-slate-50/90 border border-slate-100 rounded-xl p-2.5 sm:p-3 min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">
                         Duration
                       </p>
-                      <p className="flex items-center gap-1 text-sm font-bold text-slate-900 mt-0.5">
+                      <p className="flex items-center gap-1 text-sm sm:text-base font-bold text-slate-900 mt-0.5 truncate">
                         <Clock className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                        <span>
-                          {typeof ad.duration === "number"
-                            ? `${ad.duration} days`
-                            : ad.duration || "30 days"}
-                        </span>
+                        <span className="truncate">{durationText}</span>
                       </p>
                     </div>
                   </div>
@@ -267,7 +284,7 @@ const BrowseCampaigns = ({ searchQuery = "" }) => {
                     applyingId === ad._id
                       ? "bg-slate-100 text-slate-400 cursor-not-allowed"
                       : isAlreadyApplied
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-not-allowed"
+                        ? "bg-blue-50 text-blue-700 border border-blue-200/90 cursor-not-allowed"
                         : "bg-blue-700 hover:bg-blue-800 text-white shadow-sm active:scale-95"
                   }`}
                 >
@@ -278,7 +295,7 @@ const BrowseCampaigns = ({ searchQuery = "" }) => {
                     </>
                   ) : isAlreadyApplied ? (
                     <>
-                      <CheckCircle2 className="w-4 h-4" />
+                      <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
                       <span>Applied</span>
                     </>
                   ) : (

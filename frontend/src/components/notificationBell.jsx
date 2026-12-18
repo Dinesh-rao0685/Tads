@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useContext } from "react";
-import { Bell, CheckCheck, Trash2 } from "lucide-react";
+import { Bell, CheckCheck, Trash2, Volume2, VolumeX } from "lucide-react";
 import { AppContext } from "../context/appContext";
 
 const NotificationBell = ({
@@ -13,6 +13,8 @@ const NotificationBell = ({
     notifications = [],
     unreadCount = 0,
     isSocketConnected = false,
+    notificationSoundEnabled = true,
+    toggleNotificationSound,
     markAllNotificationsRead,
     markNotificationRead,
     clearNotifications,
@@ -112,14 +114,14 @@ const NotificationBell = ({
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-x-3 top-full mt-2 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden">
+          <div className="px-3.5 sm:px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-bold text-slate-900 truncate">
                 Live Notifications
               </span>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                   isSocketConnected
                     ? "bg-emerald-50 text-emerald-700"
                     : "bg-slate-100 text-slate-500"
@@ -135,6 +137,31 @@ const NotificationBell = ({
             </div>
 
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleNotificationSound}
+                aria-label={
+                  notificationSoundEnabled
+                    ? "Mute notification sound"
+                    : "Enable notification sound"
+                }
+                title={
+                  notificationSoundEnabled
+                    ? "Sound On (click to mute)"
+                    : "Sound Muted (click to enable)"
+                }
+                className={`p-1.5 rounded-lg transition-colors ${
+                  notificationSoundEnabled
+                    ? "text-blue-700 bg-blue-50 hover:bg-blue-100"
+                    : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {notificationSoundEnabled ? (
+                  <Volume2 className="w-4 h-4" />
+                ) : (
+                  <VolumeX className="w-4 h-4" />
+                )}
+              </button>
               {unreadCount > 0 && (
                 <button
                   type="button"

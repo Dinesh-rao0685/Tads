@@ -14,6 +14,7 @@ import {
   Search,
   X,
   MoreHorizontal,
+  Award,
 } from "lucide-react";
 import { AppContext } from "../../context/appContext";
 import { useDriverTracking } from "./driverTracking.js";
@@ -24,6 +25,7 @@ import MyAds from "./driverAds.jsx";
 import AdVerification from "./adVerification.jsx";
 import DriverWallet from "./driverWallet.jsx";
 import DriverSettings from "./driverSettings.jsx";
+import DriverTopBrands from "./driverTopBrands.jsx";
 
 const NAV_ITEMS = [
   {
@@ -36,6 +38,7 @@ const NAV_ITEMS = [
   { id: "proofs", label: "Proofs", mobileLabel: "Proofs", icon: Camera },
   { id: "wallet", label: "Wallet", mobileLabel: "Wallet", icon: Wallet },
   { id: "vehicle", label: "My Wraps", mobileLabel: "Wraps", icon: Car },
+  { id: "top-brands", label: "Top Brands", mobileLabel: "Brands", icon: Award },
 ];
 
 // 5-slot curved mobile dock: 2 left | elevated center Proofs CTA | Wallet | More
@@ -236,15 +239,17 @@ const DriverDashboard = () => {
     setMoreMenuOpen(false);
     try {
       if (logoutUser) {
-        await logoutUser();
-        toast.success("Logged out successfully!");
-        navigate("/driver-login");
+        await logoutUser(() => navigate("/", { replace: true }));
       } else {
-        toast.error("Logout function not found in context.");
+        toast.error("Logout function not found in context.", {
+          id: "auth-logout-error",
+        });
       }
     } catch (error) {
       console.error("Logout Error:", error);
-      toast.error("Failed to log out. Please try again.");
+      toast.error("Failed to log out. Please try again.", {
+        id: "auth-logout-error",
+      });
     }
   };
 
@@ -578,6 +583,13 @@ const DriverDashboard = () => {
 
               {activeTab === "vehicle" && (
                 <MyAds
+                  searchQuery={searchQuery}
+                  onNavigateTab={handleTabSelect}
+                />
+              )}
+
+              {activeTab === "top-brands" && (
+                <DriverTopBrands
                   searchQuery={searchQuery}
                   onNavigateTab={handleTabSelect}
                 />
